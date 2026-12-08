@@ -1,14 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import PersonalHome from './pages/PersonalHome'
-import Guides from './pages/Guides'
-import Guide from './pages/Guide'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import ErrorBoundary from './components/ErrorBoundary'
 import { TimeProvider } from './time/TimeContext'
 import { OverlaysProvider } from './eclipse/OverlaysContext'
 
-// Lazy-loaded: pulls in mapbox-gl, turf, astronomy-engine, satellite.js and the
-// ISS TLE archive — none of which the guide pages need.
+// Lazy-loaded: pulls in mapbox-gl, turf, astronomy-engine and satellite.js.
 const EclipsePage = lazy(() => import('./eclipse/EclipsePage'))
 
 function EclipseFallback() {
@@ -19,6 +15,12 @@ function EclipseFallback() {
   )
 }
 
+// Old /eclipse links (and shared ?pins= URLs) land on the planner at /.
+function ToRoot() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/', search }} replace />
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -26,14 +28,12 @@ export default function App() {
         <TimeProvider>
         <OverlaysProvider>
           <Routes>
-            <Route path="/" element={<PersonalHome />} />
-            <Route path="/guides" element={<Guides />} />
-            <Route path="/guides/:slug" element={<Guide />} />
-            <Route path="/eclipse" element={
+            <Route path="/" element={
               <Suspense fallback={<EclipseFallback />}>
                 <EclipsePage />
               </Suspense>
             } />
+            <Route path="*" element={<ToRoot />} />
           </Routes>
         </OverlaysProvider>
         </TimeProvider>
