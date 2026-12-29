@@ -126,6 +126,7 @@ export default function EclipseBrowser({
   loading,
   lunarLoading,
   embedded = false,
+  onPick,
 }) {
   const { pins, focusId, togglePin } = useEventPins()
   const [kind, setKind]               = useState('solar')
@@ -275,6 +276,7 @@ export default function EclipseBrowser({
               ref={id === focusId ? selectedRowRef : null}
               className={`eclipse-browser-row${isPinnedRow ? ' is-selected' : ''}`}
               onClick={() => {
+                if (onPick) { onPick(e); return }
                 togglePin(toEvent('eclipse', e))
                 if (!embedded) setOpen(false)
               }}

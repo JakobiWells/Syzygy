@@ -306,18 +306,17 @@ const TABS = [
   { id: 'moon',   label: 'Moon',   title: 'Lunar Inclination' },
 ]
 
-export default function SolarSystem() {
+export default function SolarSystem({ onClose }) {
   const { simTime } = useSimTime()
   const [expanded, setExpanded] = useState(false)
-  const [open, setOpen] = useState(() => loadPrefs().open ?? true)
   const [tab, setTab]   = useState(() => {
     const t = loadPrefs().tab
     return TABS.some(x => x.id === t) ? t : 'system'
   })
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ open, tab })) } catch {}
-  }, [open, tab])
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ tab })) } catch {}
+  }, [tab])
 
   const T       = (simTime.getTime() / 86400000 - 10957.5) / 36525
   const astTime = useMemo(() => A.MakeTime(simTime), [simTime])
@@ -326,12 +325,11 @@ export default function SolarSystem() {
   return (
     <>
       {expanded && <OrreryPanel onClose={() => setExpanded(false)} />}
-      {open ? (
-        <div className="diagram-card">
+      <div className="diagram-card">
           <div className="diagram-card-header">
             <span className="diagram-card-title">{active.title}</span>
             <button className="diagram-card-btn" title="Open full orrery" onClick={() => setExpanded(true)}>⤢</button>
-            <button className="diagram-card-btn" title="Collapse" onClick={() => setOpen(false)}>▾</button>
+            <button className="diagram-card-btn" title="Close" onClick={onClose}>×</button>
           </div>
           <div className="diagram-card-tabs">
             {TABS.map(t => (
@@ -347,10 +345,7 @@ export default function SolarSystem() {
             {tab === 'system' && <SolarSystemDiagram astTime={astTime} />}
             {tab === 'moon'   && <EarthMoonDiagram T={T} />}
           </div>
-        </div>
-      ) : (
-        <button className="diagram-fab" title="Show sky diagrams" onClick={() => setOpen(true)}>☉</button>
-      )}
+      </div>
     </>
   )
 }

@@ -1,14 +1,11 @@
 import { useState } from 'react'
 import EclipseBrowser from './EclipseBrowser'
-import { IssSatellitePanel } from './LocationPanel'
 import MeteorShowerPanel from './MeteorShowers'
 import PlanetaryTransitPanel, { ElongationPanel } from './PlanetaryTransits'
 import ConjunctionsPanel, { OppositionsPanel } from './ConjunctionsPanel'
 import MoonsPanel from './MoonsPanel'
 import CometsPanel from './CometsPanel'
-import { useSimTime } from '../time/TimeContext'
 import { useEventPins } from './eventPins'
-import { ISS_LAUNCH_MS } from './issEngine'
 import { ECLIPSE_DESCRIPTIONS, TRANSIT_DESCRIPTIONS, METEOR_DESCRIPTIONS } from './eventDescriptions'
 
 // ── Shared accordion section ───────────────────────────────────────────────
@@ -26,11 +23,6 @@ function Section({ title, children }) {
   )
 }
 
-function fmtTransitBanner(d) {
-  const pad = n => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}  ${pad(d.getHours())}:${pad(d.getMinutes())} UTC`
-}
-
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
 function fmtPeakUTC(ms) {
@@ -42,7 +34,7 @@ function fmtPeakUTC(ms) {
 
 // ── Description lookup for a focused pin ───────────────────────────────────
 
-function descriptionFor(evt) {
+export function descriptionFor(evt) {
   if (!evt) return null
   switch (evt.kind) {
     case 'eclipse': {
@@ -63,39 +55,15 @@ function descriptionFor(evt) {
 
 // ── Main component ─────────────────────────────────────────────────────────
 
-export default function LeftPanel({
-  catalog,
-  loading,
-  lunarCatalog,
-  lunarLoading,
-  activeTransit,
-  scoreData,
-  onSelectIssPass,
-  onTransitPaths,
-  onSelectTransit,
-  onSelectPlace,
-  onSatelliteChange,
-}) {
-  const { simTime } = useSimTime()
+export default function EventsPanel({ catalog, lunarCatalog }) {
   const { pins, focusId, focusPin, removePin, jumpTo, hiddenIds, toggleHidden } = useEventPins()
-  const [addOpen, setAddOpen] = useState(false)
-  const issActive = simTime.getTime() >= ISS_LAUNCH_MS
 
   return (
-    <div className="left-panel">
+    <div className="events-panel">
       {/* ── Pinned events (each row is a dropdown; open = focused) ───── */}
       <div className="lp-pins">
-        {activeTransit && (
-          <div className="lp-pin-row lp-pin-row--banner">
-            <span className="lp-pin-icon">◍</span>
-            <span className="lp-pin-main">
-              <span className="lp-pin-title">{activeTransit.type === 'solar' ? 'Solar' : 'Lunar'} {activeTransit.satName ?? 'ISS'} Transit</span>
-              <span className="lp-pin-date">{fmtTransitBanner(activeTransit.midTime)}</span>
-            </span>
-          </div>
-        )}
-        {pins.length === 0 && !activeTransit && (
-          <div className="lp-pins-empty">No events pinned yet — add one below.</div>
+        {pins.length === 0 && (
+          <div className="lp-pins-empty">Nothing on the map yet. Add an event below.</div>
         )}
         {pins.map(p => {
           const hidden  = hiddenIds.has(p.id)
@@ -117,17 +85,17 @@ export default function LeftPanel({
                   className={`lp-pin-btn lp-pin-eye${hidden ? ' is-off' : ''}`}
                   title={hidden ? 'Show on map' : 'Hide from map'}
                   onClick={e => { e.stopPropagation(); toggleHidden(p.id) }}
-                >👁</button>
+                ><svg viewBox="0 0 20 20" className="icon"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z" /><circle cx="10" cy="10" r="2.5" /></svg></button>
                 <button
                   className="lp-pin-btn lp-pin-jump"
                   title="Jump the clock to this event"
                   onClick={e => { e.stopPropagation(); focusPin(p.id); jumpTo(p) }}
-                >▶</button>
+                ><svg viewBox="0 0 20 20" className="icon"><path d="M6 4v12l10-6z" /></svg></button>
                 <button
                   className="lp-pin-btn lp-pin-remove"
                   title="Remove from map"
                   onClick={e => { e.stopPropagation(); removePin(p.id) }}
-                >×</button>
+                ><svg viewBox="0 0 20 20" className="icon"><path d="m6 6 8 8M14 6l-8 8" /></svg></button>
               </div>
               {open && (
                 <div className="lp-pin-body">
@@ -145,67 +113,46 @@ export default function LeftPanel({
         })}
       </div>
 
-      {/* ── Add event ────────────────────────────────────────────────── */}
-      <button className={`lp-add-event${addOpen ? ' is-open' : ''}`} onClick={() => setAddOpen(v => !v)}>
-        <span className="lp-add-event-plus">{addOpen ? '−' : '+'}</span>
-        Add event
-      </button>
-
-      {addOpen && (
-        <div className="lp-sections">
-          <Section title="Eclipse">
+      <h3>Add to the map</h3>
+      <div className="lp-sections">
+          <Section title="Another eclipse, to compare paths">
             <EclipseBrowser
               embedded
               catalog={catalog}
-              loading={loading}
+              loading={!catalog}
               lunarCatalog={lunarCatalog}
-              lunarLoading={lunarLoading}
+              lunarLoading={!lunarCatalog}
             />
           </Section>
 
-          {issActive && (
-            <Section title="Satellites">
-              <IssSatellitePanel
-                lat={scoreData?.lat}
-                lng={scoreData?.lng}
-                onSelectPass={onSelectIssPass}
-                onTransitPaths={onTransitPaths}
-                onSelectTransit={onSelectTransit}
-                onSelectPlace={onSelectPlace}
-                onSatelliteChange={onSatelliteChange}
-              />
-            </Section>
-          )}
-
-          <Section title="Planetary Transits">
+          <Section title="Planets crossing the sun">
             <PlanetaryTransitPanel />
           </Section>
 
-          <Section title="Elongations">
+          <Section title="Best days for Mercury and Venus">
             <ElongationPanel />
           </Section>
 
-          <Section title="Oppositions">
+          <Section title="Planets at their closest">
             <OppositionsPanel />
           </Section>
 
-          <Section title="Conjunctions">
+          <Section title="Planets behind the sun">
             <ConjunctionsPanel />
           </Section>
 
-          <Section title="Meteor Showers">
+          <Section title="Meteor showers">
             <MeteorShowerPanel />
           </Section>
 
-          <Section title="Moons">
+          <Section title="Full moons">
             <MoonsPanel />
           </Section>
 
           <Section title="Comets">
             <CometsPanel />
           </Section>
-        </div>
-      )}
+      </div>
     </div>
   )
 }

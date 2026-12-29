@@ -156,8 +156,7 @@ async function computeProfile(lat, lng) {
 
 // ── Profile cache (rounded to ~1 km) ─────────────────────────────────────────
 
-const profileCache = new Map()
-const inFlight     = new Set()   // module-level: shared across all hook instances
+const profiles = new Map()   // cache key -> promise of a profile
 
 function cacheKey(lat, lng) {
   return `${(lat * 100) | 0},${(lng * 100) | 0}`
@@ -166,22 +165,18 @@ function cacheKey(lat, lng) {
 // ── React hook ────────────────────────────────────────────────────────────────
 
 export function useTerrainHorizon(lat, lng) {
-  const [profile, setProfile] = useState(null)
+  const key = lat == null || lng == null ? null : cacheKey(lat, lng)
+  const [state, setState] = useState({ key: null, profile: null })
 
   useEffect(() => {
-    if (lat == null || lng == null) return
-    const key = cacheKey(lat, lng)
-    if (profileCache.has(key)) { setProfile(profileCache.get(key)); return }
-    if (inFlight.has(key)) return
+    if (!key) return
+    if (!profiles.has(key)) profiles.set(key, computeProfile(lat, lng).catch(() => { profiles.delete(key); return null }))
+    let on = true
+    profiles.get(key).then(profile => on && setState({ key, profile }))
+    return () => { on = false }
+  }, [key])
 
-    inFlight.add(key)
-    computeProfile(lat, lng)
-      .then(p => { profileCache.set(key, p); setProfile(p) })
-      .catch(() => {})
-      .finally(() => inFlight.delete(key))
-  }, [lat == null ? null : (lat * 100 | 0), lng == null ? null : (lng * 100 | 0)]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  return profile
+  return state.key === key ? state.profile : null     // never show the last place's hills
 }
 
 // ── SVG path builder (used by SkyView) ───────────────────────────────────────

@@ -1,101 +1,100 @@
 import { useEffect, useRef, useState } from 'react'
-import * as turf from '@turf/turf'
+import { hotelsInBounds, duration } from './placeData'
 
-const HOTELS_BASE = import.meta.env.VITE_HOTELS_PROXY_URL ?? 'http://localhost:8788'
-const SAMPLE_KM   = 150
+const SRC = 'hotels'
+const MIN_ZOOM = 8.5
+const EMPTY = { type: 'FeatureCollection', features: [] }
 
-function samplePath(coords, intervalKm) {
-  if (!coords?.length) return []
-  const line  = turf.lineString(coords)
-  const total = turf.length(line, { units: 'kilometers' })
-  const pts   = []
-  for (let d = 0; d <= total; d += intervalKm)
-    pts.push(turf.along(line, d, { units: 'kilometers' }).geometry.coordinates)
-  return pts
-}
-
-function fmtDate(date) { return date.toISOString().slice(0, 10) }
-
-export default function HotelLayer({ map, mapLoaded, eclipse, visible, onSelectHotel }) {
-  const [hotels, setHotels] = useState([])
-  const fetchedRef = useRef(null)
+/** All hotels in view: filled dots see totality, hollow ones are outside the path. */
+export default function HotelLayer({ map, eclipse, visible, selected, onSelect }) {
+  const byId = useRef(new Map())
+  const pick = useRef(onSelect)
+  pick.current = onSelect
+  const [far, setFar] = useState(true)
 
   useEffect(() => {
-    if (!visible || !eclipse?.centerLineCoords?.length || !eclipse?.date) {
-      setHotels([]); return
-    }
-
-    const eclipseDate = new Date(eclipse.date)
-    const checkin     = fmtDate(eclipseDate)
-    const nextDay     = new Date(eclipseDate); nextDay.setDate(nextDay.getDate() + 1)
-    const checkout    = fmtDate(nextDay)
-    const key         = `${eclipse.cat}-${checkin}`
-    if (fetchedRef.current === key) return
-    fetchedRef.current = key
-    setHotels([])
-
-    const samplePoints = samplePath(eclipse.centerLineCoords, SAMPLE_KM)
-    if (!samplePoints.length) return
-
-    let cancelled = false
-    fetch(`${HOTELS_BASE}/hotels`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ eclipseCat: String(eclipse.cat), checkin, checkout, samplePoints }),
+    if (!map || map.getSource(SRC)) return
+    map.addSource(SRC, {
+      type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 46, clusterMaxZoom: 13,
+      clusterProperties: { inside: ['+', ['case', ['>', ['get', 's'], 0], 1, 0]] },
     })
-      .then(r => r.json())
-      .then(data => { if (!cancelled) setHotels(data.hotels ?? []) })
-      .catch(() => {})
+    map.addLayer({
+      id: 'hotel-groups', type: 'circle', source: SRC, filter: ['has', 'point_count'], minzoom: MIN_ZOOM,
+      paint: {
+        'circle-color': ['case', ['>', ['get', 'inside'], 0], '#1c2550', '#ffffff'],
+        'circle-stroke-color': ['case', ['>', ['get', 'inside'], 0], '#ffffff', '#8a90a0'],
+        'circle-stroke-width': 1.5, 'circle-radius': ['step', ['get', 'point_count'], 12, 25, 16, 150, 21],
+      },
+    })
+    map.addLayer({
+      id: 'hotel-counts', type: 'symbol', source: SRC, filter: ['has', 'point_count'], minzoom: MIN_ZOOM,
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true },
+      paint: { 'text-color': ['case', ['>', ['get', 'inside'], 0], '#ffffff', '#5a6072'] },
+    })
+    map.addLayer({
+      id: 'hotel-dots', type: 'circle', source: SRC, filter: ['!', ['has', 'point_count']], minzoom: MIN_ZOOM,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 5, 14, 8],
+        'circle-color': ['case', ['>', ['get', 's'], 0], '#1c2550', '#ffffff'],
+        'circle-stroke-color': ['case', ['>', ['get', 's'], 0], '#ffffff', '#8a90a0'], 'circle-stroke-width': 2,
+      },
+    })
+    map.addLayer({
+      id: 'hotel-names', type: 'symbol', source: SRC, filter: ['!', ['has', 'point_count']], minzoom: 13,
+      layout: {
+        'text-field': ['format', ['get', 'n'], { 'font-scale': 1 }, '\n', {}, ['get', 'l'], { 'font-scale': 0.92 }],
+        'text-size': 12, 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'], 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 11, 'text-optional': true,
+      },
+      paint: { 'text-color': '#14171f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4 },
+    })
+    map.addLayer({
+      id: 'hotel-chosen', type: 'circle', source: SRC, filter: ['==', ['get', 'id'], ''],
+      paint: { 'circle-radius': 13, 'circle-color': 'transparent', 'circle-stroke-color': '#f2a100', 'circle-stroke-width': 3 },
+    })
 
-    return () => { cancelled = true }
-  }, [visible, eclipse?.cat, eclipse?.date])
+    const onDot = e => { const h = byId.current.get(e.features[0].properties.id); if (h) pick.current(h) }
+    const onGroup = e => {
+      const f = e.features[0]
+      map.getSource(SRC).getClusterExpansionZoom(f.properties.cluster_id, (err, zoom) => { if (!err) map.easeTo({ center: f.geometry.coordinates, zoom: zoom + 0.3 }) })
+    }
+    for (const id of ['hotel-dots', 'hotel-names']) map.on('click', id, onDot)
+    map.on('click', 'hotel-groups', onGroup)
+    for (const id of ['hotel-dots', 'hotel-groups', 'hotel-names']) {
+      map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer' })
+      map.on('mouseleave', id, () => { map.getCanvas().style.cursor = '' })
+    }
+  }, [map])
 
-  // Add/update map markers
   useEffect(() => {
-    if (!mapLoaded || !map) return
-
-    const SOURCE = 'hotel-markers'
-    const LAYER  = 'hotel-layer'
-
-    const geojson = {
-      type: 'FeatureCollection',
-      features: hotels.map(h => ({
-        type: 'Feature',
-        geometry:   { type: 'Point', coordinates: [h.lng, h.lat] },
-        properties: { id: h.place_id },
-      })),
-    }
-
-    if (!map.getSource(SOURCE)) {
-      map.addSource(SOURCE, { type: 'geojson', data: geojson })
-      map.addLayer({
-        id: LAYER, type: 'circle', source: SOURCE,
-        paint: {
-          'circle-radius':       ['interpolate', ['linear'], ['zoom'], 2, 4, 8, 10],
-          'circle-color':        '#f472b6',
-          'circle-stroke-color': '#fff',
-          'circle-stroke-width': 1.5,
-          'circle-opacity':      0.9,
-        },
+    if (!map) return
+    let on = true, run = 0
+    const load = async () => {
+      const mine = ++run
+      const zoomedOut = map.getZoom() < MIN_ZOOM
+      setFar(zoomedOut)
+      if (!visible || !eclipse) { map.getSource(SRC)?.setData(EMPTY); return }
+      if (zoomedOut) return
+      const b = map.getBounds()
+      const list = await hotelsInBounds(eclipse, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])
+      if (!on || mine !== run) return
+      byId.current = new Map(list.map(h => [h.id, h]))
+      map.getSource(SRC)?.setData({
+        type: 'FeatureCollection',
+        features: list.map(h => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [h.lng, h.lat] }, properties: { id: h.id, n: h.name, s: h.edge ? 0 : h.seconds, l: h.edge ? 'On the edge of the path' : h.seconds ? duration(h.seconds) : 'Outside the path' } })),
       })
-      map.on('click', LAYER, e => {
-        const id    = e.features?.[0]?.properties?.id
-        const hotel = hotels.find(h => h.place_id === id)
-        if (hotel) onSelectHotel(hotel)
-      })
-      map.on('mouseenter', LAYER, () => { map.getCanvas().style.cursor = 'pointer' })
-      map.on('mouseleave', LAYER, () => { map.getCanvas().style.cursor = '' })
-    } else {
-      map.getSource(SOURCE).setData(geojson)
     }
+    load()
+    map.on('moveend', load)
+    return () => { on = false; map.off('moveend', load) }
+  }, [map, eclipse?.cat, visible])
 
-    map.setLayoutProperty(LAYER, 'visibility', visible && hotels.length ? 'visible' : 'none')
+  useEffect(() => { map?.getLayer('hotel-chosen') && map.setFilter('hotel-chosen', ['==', ['get', 'id'], selected?.id ?? '']) }, [map, selected?.id])
 
-    return () => {
-      try { if (map.getLayer(LAYER))   map.removeLayer(LAYER)   } catch {}
-      try { if (map.getSource(SOURCE)) map.removeSource(SOURCE) } catch {}
-    }
-  }, [map, mapLoaded, hotels, visible])
-
-  return null
+  if (!visible || !eclipse || far) return null
+  return (
+    <div className="hotel-key">
+      <span><i className="dot dot-in" />Hotel in the path</span>
+      <span><i className="dot dot-out" />Outside it</span>
+    </div>
+  )
 }

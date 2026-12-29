@@ -24,8 +24,8 @@ export const OVERLAY_GROUPS = [
     id: 'eclipse',
     label: 'Eclipse',
     items: [
-      { key: 'eclipsePath',      label: 'Shadow path',       color: '#1a1a1a' },
-      { key: 'eclipseCenter',    label: 'Center line',       color: '#f97316' },
+      { key: 'eclipsePath',      label: 'Shadow path',       color: '#1c2550' },
+      { key: 'eclipseCenter',    label: 'Center line',       color: '#f2a100' },
       { key: 'greatestEclipse',  label: 'Greatest eclipse',  color: '#f0a500' },
       { key: 'greatestDuration', label: 'Greatest duration', color: '#7c3aed' },
       { key: 'subSolar',         label: 'Sub-solar point',   color: '#f59e0b' },
@@ -72,7 +72,7 @@ export const OVERLAY_DEFAULTS = {
   greatestDuration: false,
   subSolar: false,
   subLunar: false,
-  satIss: true,
+  satIss: false,
   satTiangong: false,
   satHst: false,
   equator: false,
@@ -81,7 +81,7 @@ export const OVERLAY_DEFAULTS = {
   cityLights: false,
   aurora: false,
   lightPollution: false,
-  hotels:          false,
+  hotels:          true,
   weatherRadar:    false,
   weatherWindPtcl: false,
 }

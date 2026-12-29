@@ -1,6 +1,6 @@
-﻿import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSimTime } from '../time/TimeContext'
-import { loadIssTle, getIssPosition, getIssVisibilityStatus, DEFAULT_SAT } from './issEngine'
+import { prepareSatellite, getIssPosition, getIssVisibilityStatus, DEFAULT_SAT } from './issEngine'
 
 const STATUS_META = {
   visible:      { label: 'Visible',       color: '#22c55e' },
@@ -97,11 +97,7 @@ export default function IssIndicator({ map, onFlyTo, lat, lng, sat = DEFAULT_SAT
 
   useEffect(() => {
     let cancelled = false
-    loadIssTle({ sat }).then(() => {
-      if (!cancelled) setReady(true)
-    }).catch(() => {
-      if (!cancelled) setReady(true)
-    })
+    prepareSatellite(sat, +simTimeRef.current).then(() => { if (!cancelled) setReady(true) })
     return () => { cancelled = true }
   }, [sat])
 

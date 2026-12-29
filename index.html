@@ -3,19 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Syzygy · Eclipse Planner</title>
-    <meta name="description" content="Syzygy: an interactive globe for planning solar and lunar eclipse trips, satellite passes and transits." />
-    <meta name="theme-color" content="#1a1a1a" />
+    <title>Syzygy: plan your trip to the 2027 total solar eclipse</title>
+    <meta name="description" content="Pick any spot on Earth and see how long totality lasts there, exact local times, the odds of clear sky, and every hotel in the path." />
+    <meta name="theme-color" content="#1c2550" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://syzygy.jakobiwells.com/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Syzygy · Eclipse Planner" />
-    <meta property="og:description" content="An interactive globe for planning solar and lunar eclipse trips, satellite passes and transits." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+    <meta property="og:url" content="https://syzygy.jakobiwells.com/" />
+    <meta property="og:title" content="Where will you be when the sun goes out?" />
+    <meta property="og:description" content="Exact times, clear-sky odds and every hotel in the path of the next solar eclipses." />
+    <meta property="og:image" content="https://syzygy.jakobiwells.com/share.png" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the map loads, and to search engines -->
+      <main style="font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 12vh auto; padding: 0 20px">
+        <h1>Plan your trip to the next solar eclipse</h1>
+        <p>Pick any spot and see how long totality lasts, exact local times, the odds of clear sky and hotels in the path.</p>
+        <ul>
+          <li><a href="/eclipse/2027-august-2">August 2, 2027: total eclipse over Spain, North Africa and Arabia</a></li>
+          <li><a href="/eclipse/2027-february-6">February 6, 2027: ring of fire over Chile, Argentina and West Africa</a></li>
+          <li><a href="/eclipse/2028-january-26">January 26, 2028: ring of fire over South America, Portugal and Spain</a></li>
+          <li><a href="/eclipse/2028-july-22">July 22, 2028: total eclipse over Australia and New Zealand</a></li>
+        </ul>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

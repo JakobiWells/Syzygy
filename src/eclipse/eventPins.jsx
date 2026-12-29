@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useMemo } from 'react'
 import * as A from 'astronomy-engine'
 import { useSimTime } from '../time/TimeContext'
+import { catalogPeakMs, getElements, getPath } from './localEclipse'
 
 // ─── Unified event model ─────────────────────────────────────────────────────
 //
@@ -23,31 +24,13 @@ function formatEventDate(dateStr) {
   const neg = dateStr.startsWith('-')
   const bare = neg ? dateStr.slice(1) : dateStr
   const [y, m, d] = bare.split('-')
-  const prefix = neg ? '−' : ''
-  return `${prefix}${y} ${MONTHS[parseInt(m, 10) - 1]} ${parseInt(d, 10)}`
+  return `${MONTHS[parseInt(m, 10) - 1]} ${parseInt(d, 10)}, ${neg ? `${+y} BCE` : +y}`
 }
 
 function fmtShortDate(ms) {
   const d = new Date(ms)
   const y = d.getUTCFullYear()
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${y < 0 ? `${-y} BCE` : y}`
-}
-
-// Parse an eclipse catalog entry's date (+optional time) into UTC ms.
-// Handles negative (BCE) years, which Date.parse does not.
-function eclipsePeakMs(entry) {
-  const neg = entry.date.startsWith('-')
-  const bare = neg ? entry.date.slice(1) : entry.date
-  const [y, m, d] = bare.split('-').map(Number)
-  const dt = new Date(0)
-  dt.setUTCFullYear(neg ? -y : y, m - 1, d)
-  if (entry.time) {
-    const [h, mi, s] = entry.time.split(':').map(Number)
-    dt.setUTCHours(h, mi || 0, s || 0, 0)
-  } else {
-    dt.setUTCHours(12, 0, 0, 0)
-  }
-  return dt.getTime()
 }
 
 const PLANET_GLYPH = { Mercury: '☿', Venus: '♀', Mars: '♂', Jupiter: '♃', Saturn: '♄', Uranus: '♅', Neptune: '♆' }
@@ -76,19 +59,11 @@ export function toEvent(kind, payload) {
   switch (kind) {
     case 'eclipse': {
       const e = payload
-      const peakMs = eclipsePeakMs(e)
       const isLunar = e.kind === 'lunar'
-      let startMs, endMs
-      if (!isLunar && e.pathDurationS) {
-        startMs = peakMs - (e.peakFrac ?? 0.5) * e.pathDurationS * 1000
-        endMs   = startMs + e.pathDurationS * 1000
-      } else if (e.durationS) {
-        startMs = peakMs - e.durationS * 500
-        endMs   = peakMs + e.durationS * 500
-      } else {
-        startMs = peakMs - 1.5 * HOUR
-        endMs   = peakMs + 1.5 * HOUR
-      }
+      const path = isLunar ? null : getPath(e)
+      const peakMs = isLunar ? +new Date(`${e.date}T${e.time}Z`) || catalogPeakMs(e) : getElements(e).greatestMs
+      const startMs = path?.startMs ?? peakMs - 1.5 * HOUR
+      const endMs = path?.endMs ?? peakMs + 1.5 * HOUR
       const fam = e.type?.[0] ?? 'P'
       const typeName = TYPE_NAMES[fam] ?? ''
       return {
@@ -215,8 +190,7 @@ export function EventPinsProvider({ children }) {
   // via ▶/markers, or implicitly when a new event is pinned).
   const jumpTo = useCallback((evt) => {
     if (!evt) return
-    const solarWithPath = evt.kind === 'eclipse' && evt.payload?.kind !== 'lunar' && evt.payload?.pathDurationS
-    setSimTime(new Date(solarWithPath ? evt.startMs : evt.peakMs))
+    setSimTime(new Date(evt.peakMs))
   }, [setSimTime])
 
   const addPin = useCallback((evt, focus = true) => {
@@ -231,17 +205,14 @@ export function EventPinsProvider({ children }) {
     }
   }, [jumpTo])
 
-  // Refine a pin in place (e.g. exact path timing computed after focus)
-  const updatePin = useCallback((id, patch) => {
-    setPins(prev => {
-      const idx = prev.findIndex(p => p.id === id)
-      if (idx < 0) return prev
-      const next = [...prev]
-      next[idx] = { ...next[idx], ...patch }
-      next.sort((a, b) => a.peakMs - b.peakMs)
-      return next
-    })
-  }, [])
+  // Show one event and nothing else
+  const showOnly = useCallback((evt) => {
+    if (!evt) return
+    setPins([evt])
+    setHiddenIds(new Set())
+    setFocusId(evt.id)
+    jumpTo(evt)
+  }, [jumpTo])
 
   const removePin = useCallback((id) => {
     setPins(prev => prev.filter(p => p.id !== id))
@@ -287,7 +258,7 @@ export function EventPinsProvider({ children }) {
   return (
     <EventPinsContext.Provider value={{
       pins, focusId, focused, hiddenIds,
-      addPin, removePin, togglePin, focusPin, clearPins, jumpTo, isPinned, toggleHidden, updatePin,
+      addPin, showOnly, removePin, togglePin, focusPin, clearPins, jumpTo, isPinned, toggleHidden,
     }}>
       {children}
     </EventPinsContext.Provider>
