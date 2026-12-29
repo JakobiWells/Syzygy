@@ -35,7 +35,6 @@ import RainViewerLayers from './RainViewerLayers'
 import AuroraLayer from './AuroraLayer'
 import BortleLegend from './BortleLegend'
 import WeatherLegend from './WeatherLegend'
-import WindParticles from './WindParticles'
 import HotelLayer from './HotelLayer'
 import Panel from './Panel'
 import Explore from './Explore'
@@ -454,6 +453,10 @@ function Planner() {
     if (!map) return
     map.getSource('transit-path-source')?.setData(transitPaths?.lines ?? EMPTY_FC)
     map.getSource('transit-band-source')?.setData(transitPaths?.bands ?? EMPTY_FC)
+    if (!transitPaths?.best) return
+    const el = Object.assign(document.createElement('div'), { className: 'greatest-pin', title: 'Best spot' })
+    const pin = new mapboxgl.Marker({ element: el }).setLngLat([transitPaths.best.lng, transitPaths.best.lat]).addTo(map)
+    return () => pin.remove()
   }, [map, transitPaths])
 
   // ── Meteor showers and planet transits ──
@@ -466,7 +469,10 @@ function Planner() {
     if (meteor.shower) map.flyTo({ center: [0, Math.max(-60, Math.min(60, meteor.shower.dec))], zoom: 1.5, duration: 1200 })
   }, [map, focused?.id])
 
-  const fly = ([lng, lat], zoom = 3) => mapRef.current?.flyTo({ center: [lng, lat], zoom, duration: 1200 })
+  // With `also`, frame both points clear of whatever panel is open
+  const fly = (at, zoom = 3, also) => (also
+    ? mapRef.current?.fitBounds(new mapboxgl.LngLatBounds(at, at).extend(also), { padding: isPhone() ? { top: 80, bottom: 120, left: 40, right: 40 } : { top: 80, bottom: 120, left: 80, right: 470 }, maxZoom: zoom, duration: 1200 })
+    : mapRef.current?.flyTo({ center: at, zoom, duration: 1200 }))
   const nearest = useMemo(() => (solar && place ? nearestCentral(solar, place.lat, place.lng) : null), [solar?.cat, place?.lat, place?.lng])
 
   return (
@@ -477,7 +483,6 @@ function Planner() {
         {overlays.subLunar && <MoonIndicator map={map} onFlyTo={fly} />}
         {activeSats.map(s => <IssIndicator key={s.id} sat={s} map={map} onFlyTo={c => fly(c, 4)} lat={place?.lat} lng={place?.lng} />)}
         <RainViewerLayers map={map} mapLoaded={ready} radarVisible={!!overlays.weatherRadar} onStatus={setWeatherStatus} />
-        <WindParticles map={map} mapLoaded={ready} visible={overlays.weatherWindPtcl} />
         <div className="legends">
           <AuroraLayer map={map} mapLoaded={ready} visible={!!overlays.aurora} />
           {overlays.lightPollution && <BortleLegend />}

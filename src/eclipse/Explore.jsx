@@ -33,7 +33,7 @@ function Layers({ diagram, onDiagram }) {
 }
 
 /** Everything beyond planning one eclipse trip lives here, out of the way. */
-export default function Explore({ open, onToggle, place, catalog, lunarCatalog, diagram, onDiagram, onTransitPaths, onFly }) {
+export default function Explore({ open, onToggle, place, catalog, lunarCatalog, diagram, onDiagram, onTransitPaths, onFly, onPlace }) {
   const [tab, setTab] = useState('satellites')
   useEffect(() => {
     if (!open) return
@@ -52,7 +52,7 @@ export default function Explore({ open, onToggle, place, catalog, lunarCatalog, 
             {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
           <div className="explore-scroll">
-            {tab === 'satellites' && <Satellites place={place} onTransitPaths={onTransitPaths} onFly={show} />}
+            {tab === 'satellites' && <Satellites place={place} onTransitPaths={onTransitPaths} onFly={show} onPlace={onPlace} />}
             {tab === 'events' && <EventsPanel catalog={catalog} lunarCatalog={lunarCatalog} />}
             {tab === 'layers' && <Layers diagram={diagram} onDiagram={onDiagram} />}
           </div>

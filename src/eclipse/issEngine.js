@@ -15,7 +15,6 @@ export const SATELLITES = [
   { id: 'hst', name: 'Hubble', longName: 'Hubble', launchMs: Date.UTC(1990, 3, 24), sizeM: 13, baseMag: 2.0, color: '#8b5cf6', darkColor: '#6d28d9', overlayKey: 'satHst' },
 ]
 export const DEFAULT_SAT = SATELLITES[0]
-export const satById = id => SATELLITES.find(s => s.id === id) ?? DEFAULT_SAT
 
 /** Load whatever orbit data a moment needs. Resolves even if it fails. */
 export async function prepareSatellite(sat, ms = Date.now()) {

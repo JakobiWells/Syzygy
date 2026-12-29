@@ -39,11 +39,13 @@ Hotels go stale, so re-running `buildHotels.py` every few months is worthwhile.
 
 ## Turning on hotel commissions
 
-Every "Check dates" link comes from `bookingUrl()` in `src/eclipse/placeData.js`. Change that one function to add a partner ID, and add a short disclosure next to the hotel list. Before that, replace or remove the wind layer (`WindParticles.jsx`): it uses Open-Meteo, whose free service is for non-commercial sites.
+Every "Check dates" link comes from `bookingUrl()` in `src/eclipse/placeData.js`. Change that one function to add a partner ID, and add a short disclosure next to the hotel list.
 
 ## Checking the transit finder
 
 `scripts/verifyTransits.py` compares results with Skyfield and JPL planet positions. Last run: times within 0.02 s, positions within 0.005 degrees.
+
+Also compared with transit-finder.com on Dec 29, 2026: four cities, three satellites, two weeks. All 32 of its transits matched, with none extra. Tiangong and Hubble agree within a second. Station times drift apart by up to 29 s two weeks out because this site uses NASA's trajectory instead of catalog elements. Scored against where the station really was (96 past NASA files, July 2025 to July 2026), NASA is as good up to 5 days ahead and far better after a week.
 
 ## Data and credits
 

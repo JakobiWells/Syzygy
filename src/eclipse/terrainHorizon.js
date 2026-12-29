@@ -7,7 +7,7 @@
  * flat geometric horizon) for every integer azimuth 0–359.
  */
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 
 const ZOOM      = 9           // ~300 m/px at equator; 3×3 tiles ≈ covers 80 km
 const MAX_KM    = 40          // ray-march radius
@@ -52,12 +52,19 @@ function fetchTile(x, y, z) {
       tileCache.set(key, elev)
       resolve(elev)
     }
-    img.onerror = () => {
-      tileCache.set(key, null)   // ocean / missing tile → treat as sea level
-      resolve(null)
-    }
+    img.onerror = () => resolve(null)          // treated as sea level, and retried next time
     img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`
   })
+}
+
+/** Ground height in meters at a place, or null if the terrain service is down. */
+export async function groundElevation(lat, lng) {
+  const z = 12, n = 1 << z
+  const x = (lng + 180) / 360 * n, y = latToMercY(lat) * n
+  const tile = await fetchTile(Math.floor(x), Math.floor(y), z)
+  if (!tile) return null
+  const e = tile[Math.floor((y % 1) * 256) * 256 + Math.floor((x % 1) * 256)]
+  return e < -430 ? 0 : e             // lower than the Dead Sea means it's the sea floor
 }
 
 // ── Elevation grid ────────────────────────────────────────────────────────────

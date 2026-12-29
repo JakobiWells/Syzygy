@@ -46,7 +46,6 @@ export const OVERLAY_GROUPS = [
     label: 'Weather',
     items: [
       { key: 'weatherRadar',    label: 'Radar (live)',   color: '#4ade80' },
-      { key: 'weatherWindPtcl', label: 'Wind particles', color: '#c4b5fd' },
     ],
   },
   {
@@ -83,7 +82,6 @@ export const OVERLAY_DEFAULTS = {
   lightPollution: false,
   hotels:          true,
   weatherRadar:    false,
-  weatherWindPtcl: false,
 }
 
 // Keys that turn each other off (stacked rasters are unreadable)
