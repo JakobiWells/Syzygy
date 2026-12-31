@@ -5,14 +5,38 @@ import SearchBox from './SearchBox'
 import EclipsePicker, { eventLabel } from './EclipsePicker'
 import PlaceView, { Fact } from './PlaceView'
 import SpotTable from './SpotTable'
-import { loadCities, duration, useSavedSpots, clockTime, longDate } from './placeData'
+import { PopularStays } from './Hotels'
+import { loadCities, useStays, duration, useSavedSpots, clockTime, longDate } from './placeData'
 import { placeEcef, axes, altAz, bodyEcef, sub, compass } from './skyFrame'
 import { descriptionFor } from './LeftPanel'
 import { getElements } from './localEclipse'
 import { FEATURED } from './featured'
 
+const MORE = [
+  ['sky', 'Sky view', 'Sun, moon and planets over the real hills', 'M2 14.500h16M5 14.500a5 5 0 0 1 10 0M10 3v3M3.500 6.500l2 2M16.500 6.500l-2 2'],
+  ['system', 'Solar system', 'Where the planets are, and why eclipses happen', 'M10 8.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3M2 10c0-2 3.600-3.600 8-3.600s8 1.600 8 3.600-3.600 3.600-8 3.600S2 12 2 10M15.500 5.500h.01'],
+  ['shade', 'Shade map', 'Where hills and buildings block the sun', 'M2 16 8 6l3.500 5.500L13.500 9 18 16zM15 4.500h.01'],
+  ['satellites', 'Space station', 'When it crosses the sun or moon near you', 'M8 8l4 4M7 9l4-4 0 0 2 2-4 4zM3 7l4-4M4 10l-2-2 4-4 2 2M12 14l4-4 2 2-4 4z'],
+  ['events', 'Sky events', 'Meteor showers, conjunctions, full moons', 'M17 3 9 11M13 3 9 7M17 7l-4 4M6 12l1 2 2 1-2 1-1 2-1-2-2-1 2-1z'],
+]
+
+/** The rest of the site, where people will actually see it. */
+export function More({ onExplore }) {
+  return (
+    <section className="block">
+      <h3>More to explore</h3>
+      <ul className="more-list">
+        {MORE.map(([k, title, text, d]) => (
+          <li key={k}><button onClick={() => onExplore(k)}><svg viewBox="0 0 20 20" className="icon" aria-hidden="true"><path d={d} /></svg><span><strong>{title}</strong><span>{text}</span></span></button></li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** What to show before a spot is picked: where the good places are. */
-function StartView({ eclipse, event, saved, onPlace }) {
+function StartView({ eclipse, saved, hotel, onHotel, onPlace, onExplore }) {
+  const stays = useStays(eclipse)
   const [cities, setCities] = useState([])
   const [sort, setSort] = useState('best')
   const [count, setCount] = useState(8)
@@ -34,15 +58,18 @@ function StartView({ eclipse, event, saved, onPlace }) {
     return out.sort((a, b) => score(b) - score(a)).slice(0, 60)
   }, [cities, sort])
 
+  const rooms = c => stays?.towns.find(t => t.name === c.name && Math.abs(t.lat - c.lat) < 0.01)?.n
+
   const type = eclipse.type?.[0]
   const what = type === 'A' ? 'the ring of fire' : type === 'P' ? 'a partial eclipse' : 'totality'
   const old = getElements(eclipse).greatestMs < Date.UTC(1500, 0, 1)
   return (
     <div className="start">
       <h1>Where will you watch from?</h1>
-      <p>Search for a place or tap the map. You'll get exact times, how long {what} lasts there, and the odds of a clear sky.</p>
+      <p>Search for a place or tap the map. You'll get exact times, how long {what} lasts there, the odds of a clear sky{stays ? ', and every hotel nearby' : ''}.</p>
       {old && <p className="muted">Paths this far back are approximate. Nobody knows exactly how fast Earth was spinning then.</p>}
       {saved.spots.length > 0 && <SpotTable eclipse={eclipse} saved={saved} onPlace={onPlace} />}
+      {stays && <PopularStays eclipse={eclipse} stays={stays} selected={hotel} onSelect={onHotel} onPlace={onPlace} />}
       {cities.length > 0 && (
         <section className="block">
           <h3>Cities in the path</h3>
@@ -54,7 +81,7 @@ function StartView({ eclipse, event, saved, onPlace }) {
               <li key={`${c.name}${c.lat}`}>
                 <button onClick={() => onPlace({ lat: c.lat, lng: c.lng, name: `${c.name}, ${c.country}` })}>
                   <strong>{c.name}</strong>
-                  <span>{c.country}{c.clear != null ? `, clear ${c.clear}% of days` : ''}</span>
+                  <span>{c.country}{c.clear != null ? `, clear ${c.clear}% of days` : ''}{rooms(c) ? `, ${rooms(c).toLocaleString()} places to stay` : ''}</span>
                   <b>{duration(c.seconds)}</b>
                 </button>
               </li>
@@ -63,6 +90,7 @@ function StartView({ eclipse, event, saved, onPlace }) {
           {count < list.length && <button className="text-btn" onClick={() => setCount(n => n + 12)}>Show more cities</button>}
         </section>
       )}
+      <More onExplore={onExplore} />
     </div>
   )
 }
@@ -128,7 +156,7 @@ function useSheet(ref, dep) {
   return [snap, setSnap, handlers]
 }
 
-export default function Panel({ event, eclipse, solar, place, nearest, catalog, lunarCatalog, hotel, onHotel, onPlace, onClear }) {
+export default function Panel({ event, eclipse, solar, place, nearest, catalog, lunarCatalog, hotel, onHotel, onPlace, onClear, onShade, onExplore }) {
   const saved = useSavedSpots()
   const ref = useRef(null)
   const [snap, setSnap, handle] = useSheet(ref, `${event?.id}|${place?.lat}|${place?.lng}`)
@@ -142,13 +170,14 @@ export default function Panel({ event, eclipse, solar, place, nearest, catalog, 
       </header>
       <div className="panel-scroll">
         {!event && <p className="muted pad">Loading eclipses</p>}
-        {solar && place && <PlaceView key={`${solar.cat}|${place.lat}|${place.lng}`} eclipse={solar} place={place} nearest={nearest} saved={saved} hotel={hotel} onHotel={onHotel} onPlace={onPlace} onClear={onClear} title={eventLabel(event)} />}
-        {solar && !place && <StartView eclipse={solar} event={event} saved={saved} onPlace={onPlace} />}
+        {solar && place && <PlaceView key={`${solar.cat}|${place.lat}|${place.lng}`} eclipse={solar} place={place} nearest={nearest} saved={saved} hotel={hotel} onHotel={onHotel} onPlace={onPlace} onClear={onClear} onShade={onShade} onExplore={onExplore} title={eventLabel(event)} />}
+        {solar && !place && <StartView eclipse={solar} saved={saved} hotel={hotel} onHotel={onHotel} onPlace={onPlace} onExplore={onExplore} />}
         {eclipse?.kind === 'lunar' && <LunarView eclipse={eclipse} event={event} place={place} onClear={onClear} />}
         {event && !eclipse && <OtherEvent event={event} />}
+        {event && (place || !solar) && <More onExplore={onExplore} />}
         <footer className="credits">
           {FEATURED.filter(f => f.cat === solar?.cat).map(f => <a key={f.cat} href={`/eclipse/${f.slug}`}>Every city in this path</a>)}
-          Hotels: Overture Maps. Cloud records: NASA POWER. Cities: GeoNames.
+          Hotels: Overture Maps. Cloud records: NASA POWER. Cities: GeoNames. Elevation: AWS Terrain Tiles. Stars: d3-celestial.
         </footer>
       </div>
     </aside>

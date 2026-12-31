@@ -2,18 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSimTime } from '../time/TimeContext'
 import { localCircumstances, distanceKm, EDGE_KM } from './localEclipse'
 import { clockTime, clockTimeSec, longDate, duration, useSkyOdds, loadCities, calendarFile, moroccoChanged, useBortle, BORTLE } from './placeData'
-import { useTerrainHorizon } from './terrainHorizon'
+import { usePanorama, skyline } from './terrain'
 import { compass } from './skyFrame'
 import { dist } from './units'
 import SkyHero, { Discs } from './SkyHero'
 import Hotels from './Hotels'
 import SpotTable from './SpotTable'
-import SkyDiscWidget from './SkyDiscWidget'
-import SkyView from './SkyView'
 import SunWidget from './SunWidget'
 import MoonWidget from './MoonWidget'
 import ErrorBoundary from '../components/ErrorBoundary'
-import { createPortal } from 'react-dom'
 
 const isRing = r => r.kind === 'annular'
 const pct = f => (f > 0.995 && f < 1 ? 99 : Math.round(f * 100))
@@ -85,10 +82,10 @@ function SkyOdds({ eclipse, place, odds }) {
   )
 }
 
-function SunSpot({ r, place }) {
-  const hills = useTerrainHorizon(place.lat, place.lng)
+function SunSpot({ r, place, onShade, onExplore }) {
+  const pano = usePanorama(place.lat, place.lng)
   const { alt, az } = r.max
-  const hill = hills ? Math.max(0, ...[-3, -2, -1, 0, 1, 2, 3].map(d => hills[(Math.round(az) + d + 360) % 360])) : null
+  const hill = pano ? Math.max(0, ...[-2, -1, 0, 1, 2].map(d => skyline(pano, az + d))) : null
   const fists = Math.max(1, Math.round(alt / 10))
   return (
     <Fact label="Look" value={compass(az)[0].toUpperCase() + compass(az).slice(1)}>
@@ -96,6 +93,7 @@ function SunSpot({ r, place }) {
       {hill != null && hill > 0.8 && (hill > alt
         ? <p className="warn">Hills reach {Math.round(hill)}° there, higher than the sun. Look for a more open spot.</p>
         : hill > alt * 0.6 ? <p>Hills reach {Math.round(hill)}° there, so check your view of the skyline.</p> : null)}
+      <p><button className="link" onClick={() => onExplore('sky')}>See this sky</button> <button className="link" onClick={() => onShade(r.max.ms)}>Shade map at that moment</button></p>
     </Fact>
   )
 }
@@ -111,14 +109,11 @@ export function Fact({ label, value, children }) {
 
 function MoreSky({ place }) {
   const bortle = useBortle(place)
-  const [sky, setSky] = useState(false)
   return (
     <>
       {bortle && <p>Night sky: <strong>{BORTLE[bortle]}</strong>, {bortle} on the 1 to 9 Bortle scale, where 1 is darkest.</p>}
-      <ErrorBoundary name="SkyDisc"><SkyDiscWidget lat={place.lat} lng={place.lng} initialFocus="sun" onOpen={() => setSky(true)} /></ErrorBoundary>
       <ErrorBoundary name="Sun"><SunWidget lat={place.lat} lng={place.lng} /></ErrorBoundary>
       <ErrorBoundary name="Moon"><MoonWidget lat={place.lat} lng={place.lng} /></ErrorBoundary>
-      {sky && createPortal(<ErrorBoundary name="SkyView"><SkyView lat={place.lat} lng={place.lng} initialFocus="sun" onClose={() => setSky(false)} /></ErrorBoundary>, document.body)}
     </>
   )
 }
@@ -196,7 +191,7 @@ function Actions({ r, eclipse, place, saved, title }) {
 
 // ── The view ────────────────────────────────────────────────────────────────
 
-export default function PlaceView({ eclipse, place, nearest, saved, hotel, onHotel, onPlace, onClear, title }) {
+export default function PlaceView({ eclipse, place, nearest, saved, hotel, onHotel, onPlace, onClear, onShade, onExplore, title }) {
   const r = useMemo(() => localCircumstances(eclipse, place.lat, place.lng), [eclipse.cat, place.lat, place.lng])
   const odds = useSkyOdds(eclipse, place)
   const [more, setMore] = useState(false)      // the live widgets only run while open
@@ -236,7 +231,7 @@ export default function PlaceView({ eclipse, place, nearest, saved, hotel, onHot
 
       <dl className="facts">
         {seen && <SkyOdds eclipse={eclipse} place={place} odds={odds} />}
-        {seen && r.maxVisible && <SunSpot r={r} place={place} />}
+        {seen && r.maxVisible && <SunSpot r={r} place={place} onShade={onShade} onExplore={onExplore} />}
         {centerGain > 4 && (
           <Fact label="Center line" value={dist(near.centerKm)}>
             <p>That far {compass(near.bearing)}, it lasts {duration(r.duration + centerGain)}.{' '}

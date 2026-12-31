@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hotelsNear, bookingUrl, duration } from './placeData'
+import { hotelsNear, bookingUrl, duration, tzAt } from './placeData'
+import { localCircumstances } from './localEclipse'
 import { dist, imperial } from './units'
 
 const REACH_KM = imperial ? 40.2 : 40        // 25 miles
@@ -21,6 +22,35 @@ export const SeenTag = ({ seconds, edge, ring }) => (edge
     : <span className="tag">Outside the path</span>)
 
 const inside = h => h.seconds > 0 && !h.edge
+
+/** For the opening screen: well-known hotels along the whole path. */
+export function PopularStays({ eclipse, stays, selected, onSelect, onPlace }) {
+  const [count, setCount] = useState(4)
+  const ring = eclipse.type?.[0] === 'A'
+  return (
+    <section className="block stays">
+      <h3>Places to stay</h3>
+      <p className="muted">{stays.total.toLocaleString()} in the path, all of them with {ring ? 'the full ring' : 'totality'}. Some well-known ones:</p>
+      <ul className="hotels">
+        {stays.popular.slice(0, count).map(h => {
+          const tz = tzAt(h.lat, h.lng), open = selected?.id === h.id
+          return (
+            <li key={h.id} className={open ? 'is-open' : ''}>
+              <button onClick={() => onSelect(open ? null : h)} aria-expanded={open}>
+                <strong>{h.name}</strong>
+                <span>{h.where}</span>
+                <SeenTag seconds={h.seconds} edge={h.edge} ring={ring} />
+              </button>
+              {open && <HotelLinks hotel={h} city={h.where.split(',')[0]} peakMs={localCircumstances(eclipse, h.lat, h.lng).max.ms} tz={tz} />}
+              {open && <button className="link stays-more" onClick={() => onPlace({ lat: h.lat, lng: h.lng, name: h.where, zoom: 11 })}>More hotels and exact times here</button>}
+            </li>
+          )
+        })}
+      </ul>
+      {count < stays.popular.length && <button className="text-btn" onClick={() => setCount(c => c + 8)}>Show more hotels</button>}
+    </section>
+  )
+}
 
 /** Every place to stay nearby. In-path ones lead, but nothing is hidden. */
 export default function Hotels({ eclipse, place, peakMs, selected, onSelect }) {

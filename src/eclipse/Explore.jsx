@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useOverlays, OVERLAY_GROUPS } from './OverlaysContext'
 import Satellites from './Satellites'
 import EventsPanel from './LeftPanel'
 
 const TABS = [['satellites', 'Satellites'], ['events', 'Sky events'], ['layers', 'Map layers']]
 
-function Layers({ diagram, onDiagram }) {
+function Layers() {
   const { overlays, toggleOverlay, projection, setProjection } = useOverlays()
   return (
     <div className="layers">
@@ -24,40 +24,40 @@ function Layers({ diagram, onDiagram }) {
           ))}
         </fieldset>
       ))}
-      <fieldset>
-        <legend>Diagrams</legend>
-        <label className="switch"><span>Solar system</span><input type="checkbox" role="switch" checked={diagram} onChange={onDiagram} /></label>
-      </fieldset>
     </div>
   )
 }
 
-/** Everything beyond planning one eclipse trip lives here, out of the way. */
-export default function Explore({ open, onToggle, place, catalog, lunarCatalog, diagram, onDiagram, onTransitPaths, onFly, onPlace }) {
-  const [tab, setTab] = useState('satellites')
+export function ExploreButton({ open, onClick }) {
+  return (
+    <button className="explore-btn" onClick={onClick} aria-expanded={open}>
+      <svg viewBox="0 0 20 20" className="icon" aria-hidden="true">{open ? <path d="m5 5 10 10M15 5 5 15" /> : <path d="M10 2v3M10 15v3M2 10h3M15 10h3M10 7l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" />}</svg>
+      <span><strong>{open ? 'Close' : 'Explore'}</strong>{!open && <span>Space stations, meteors, map layers</span>}</span>
+    </button>
+  )
+}
+
+/** Everything beyond planning one eclipse trip lives here. */
+export default function Explore({ tab, onTab, place, catalog, lunarCatalog, onTransitPaths, onFly, onPlace }) {
   useEffect(() => {
-    if (!open) return
-    const esc = e => { if (e.key === 'Escape') onToggle() }
+    if (!tab) return
+    const esc = e => { if (e.key === 'Escape') onTab(null) }
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
-  }, [open])
+  }, [!tab])
+  if (!tab) return null
   // On a phone the panel covers the map, so step aside to show the result
-  const show = (...a) => { onFly(...a); if (matchMedia('(max-width: 760px)').matches) onToggle() }
+  const show = (...a) => { onFly(...a); if (matchMedia('(max-width: 760px)').matches) onTab(null) }
   return (
-    <>
-      <button className="explore-btn" onClick={onToggle} aria-expanded={open}>{open ? 'Close' : 'Explore'}</button>
-      {open && (
-        <section className="explore" aria-label="Explore">
-          <div className="tabs" role="tablist">
-            {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-          </div>
-          <div className="explore-scroll">
-            {tab === 'satellites' && <Satellites place={place} onTransitPaths={onTransitPaths} onFly={show} onPlace={onPlace} />}
-            {tab === 'events' && <EventsPanel catalog={catalog} lunarCatalog={lunarCatalog} />}
-            {tab === 'layers' && <Layers diagram={diagram} onDiagram={onDiagram} />}
-          </div>
-        </section>
-      )}
-    </>
+    <section className="explore" aria-label="Explore">
+      <div className="tabs" role="tablist">
+        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => onTab(k)}>{l}</button>)}
+      </div>
+      <div className="explore-scroll">
+        {tab === 'satellites' && <Satellites place={place} onTransitPaths={onTransitPaths} onFly={show} onPlace={onPlace} />}
+        {tab === 'events' && <EventsPanel catalog={catalog} lunarCatalog={lunarCatalog} />}
+        {tab === 'layers' && <Layers />}
+      </div>
+    </section>
   )
 }

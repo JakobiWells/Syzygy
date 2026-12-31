@@ -8,7 +8,7 @@ import { compass } from './skyFrame'
 import { clockTime, clockTimeSec, shortDate } from './placeData'
 import { dist, imperial } from './units'
 import SearchBox from './SearchBox'
-import { groundElevation } from './terrainHorizon'
+import { groundElevation } from './terrain'
 
 const REACH = imperial ? [[40, '25 mi'], [97, '60 mi'], [161, '100 mi'], [241, '150 mi']] : [[40, '40 km'], [100, '100 km'], [160, '160 km'], [240, '240 km']]
 const DAYS = 14

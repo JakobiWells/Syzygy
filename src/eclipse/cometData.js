@@ -151,7 +151,7 @@ export function cometPositions(date, maxAU = 35) {
     const pos = cometPosition(c, date)
     if (!pos) return null
     const r = Math.sqrt(pos.x * pos.x + pos.y * pos.y + pos.z * pos.z)
-    if (r > maxAU) return null
+    if (!(r <= maxAU)) return null          // also drops comets the formula can't place
     return { ...c, pos, r }
   }).filter(Boolean)
 }

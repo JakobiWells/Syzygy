@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import tzLookup from '@photostructure/tz-lookup'
 import { centralView, localCircumstances, distanceKm } from './localEclipse.js'
+import { FEATURED } from './featured.js'
 
 // ── Time ────────────────────────────────────────────────────────────────────
 
@@ -156,6 +157,30 @@ function cellsIn(w, s, e, n) {
   for (let la = Math.floor(s); la <= Math.floor(n); la++)
     for (let ln = Math.floor(w); ln <= Math.floor(e); ln++) out.push(cellOf(la, ln))
   return out
+}
+
+const stays = new Map()
+
+/**
+ * Where to stay for a whole eclipse: { total, towns, popular }, or null when
+ * there's no hotel data for it. Built by scripts/buildStays.mjs.
+ */
+export function loadStays(entry) {
+  if (!FEATURED.some(f => f.cat === entry?.cat && f.hotels)) return Promise.resolve(null)
+  if (!stays.has(entry.cat)) {
+    stays.set(entry.cat, getJson(`/hotels/stays-${entry.cat}.json`).then(d => d && {
+      total: d.total,
+      towns: d.towns.map(([name, country, lng, lat, n]) => ({ name, country, lng, lat, n })),
+      popular: d.popular.map(([id, name, lng, lat, type, web, phone, where]) => ({ id, name, lng, lat, type, web, phone, where, ...centralView(entry, lat, lng) })),
+    }))
+  }
+  return stays.get(entry.cat)
+}
+
+export function useStays(entry) {
+  const [state, setState] = useState(null)
+  useEffect(() => { let on = true; setState(null); loadStays(entry).then(v => on && setState(v)); return () => { on = false } }, [entry?.cat])
+  return state
 }
 
 /** All hotels in a map view. */

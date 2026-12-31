@@ -13,7 +13,7 @@ export const OVERLAY_GROUPS = [
     label: 'Map',
     items: [
       { key: 'night',         label: 'Night shade',    color: '#3b5280' },
-      { key: 'terrainShadow', label: 'Terrain shadow', color: '#555555' },
+      { key: 'terrainShadow', label: 'Shade from hills and buildings', color: '#555555' },
       { key: 'cityLights',    label: 'City lights',    color: '#fbbf24' },
       { key: 'equator',       label: 'Equator',        color: '#22c55e' },
       { key: 'tropics',       label: 'Tropics',        color: '#f0a500' },

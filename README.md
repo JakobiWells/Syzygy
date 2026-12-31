@@ -33,9 +33,16 @@ node scripts/exportCells.mjs > cells.json
 python3 scripts/buildHotels.py cells.json     # about 7 minutes
 python3 scripts/buildClouds.py cells.json     # about 15 minutes per eclipse
 node scripts/buildCities.mjs
+node scripts/buildStays.mjs                    # hotel totals, towns and picks for the opening screen
 ```
 
-Hotels go stale, so re-running `buildHotels.py` every few months is worthwhile.
+Hotels go stale, so re-running `buildHotels.py` (then `buildStays.mjs`) every few months is worthwhile. The well-known hotels are hand-picked in `scripts/popularHotels.json`: check they're open before each eclipse. The Winter Palace in Luxor is left out because it's closed for restoration.
+
+## Viewers and shade
+
+- `terrain.js` works out the skyline from any spot using AWS Terrain Tiles, out to about 120 km. `SkyViewer.jsx` places the sun, moon, planets and stars (bright-star list from d3-celestial, BSD license); `skyShader.js` paints them.
+- `SolarSystem.jsx` draws the planets, and the moon's tilted orbit, from real positions.
+- `shadeLayer.js` is the shade map. Building shade appears from zoom 14.5 and is only as good as the building heights in the map data.
 
 ## Turning on hotel commissions
 

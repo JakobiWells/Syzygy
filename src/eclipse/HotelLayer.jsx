@@ -1,12 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
-import { hotelsInBounds, duration } from './placeData'
+import { distanceKm } from './localEclipse'
+import { hotelsInBounds, duration, useStays } from './placeData'
 
 const SRC = 'hotels'
-const MIN_ZOOM = 8.5
+const MIN_ZOOM = 8          // single hotels from here in, towns with counts before that
 const EMPTY = { type: 'FeatureCollection', features: [] }
 
-/** All hotels in view: filled dots see totality, hollow ones are outside the path. */
-export default function HotelLayer({ map, eclipse, visible, selected, onSelect }) {
+/** Towns far enough apart to label at this zoom. Each counts hotels in the smaller towns around it, but not ones a flight away. */
+function groupTowns(towns, zoom) {
+  const px = 512 * 2 ** zoom / 360, out = []
+  for (const t of towns) {                       // best bases first
+    const y = Math.log(Math.tan(Math.PI / 4 + t.lat * Math.PI / 360)) * 180 / Math.PI
+    const near = out.find(g => Math.abs(g.lng - t.lng) * px < 108 && Math.abs(g.y - y) * px < 25)
+    if (near) { if (distanceKm([near.lng, near.lat], [t.lng, t.lat]) < 300) near.n += t.n }
+    else if (t.name) out.push({ ...t, y })
+  }
+  return zoom < 4 ? out.filter(g => g.n >= 15) : out
+}
+
+/** A stretchable pill with a bed on it, drawn once so no image file is needed. */
+function pillImage() {
+  const c = Object.assign(document.createElement('canvas'), { width: 88, height: 52 }), g = c.getContext('2d')
+  g.scale(2, 2)
+  g.beginPath(); g.roundRect(1, 1, 42, 24, 12); g.fillStyle = '#1c2550'; g.fill()
+  g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke()
+  g.strokeStyle = '#ffc24a'; g.lineWidth = 1.7; g.lineCap = g.lineJoin = 'round'
+  g.stroke(new Path2D('M10 8v10M10 15.500h12V18M22 15.500V13a2 2 0 0 0-2-2h-5v4.500'))
+  g.beginPath(); g.arc(12.6, 12.2, 1.3, 0, 7); g.fillStyle = '#ffc24a'; g.fill()
+  return g.getImageData(0, 0, 88, 52)
+}
+
+/**
+ * Places to stay. Zoomed out, the towns with the most hotels in the path; up
+ * close, every hotel: filled dots see totality, hollow ones are outside the path.
+ */
+export default function HotelLayer({ map, eclipse, visible, selected, onSelect, onTown }) {
+  const stays = useStays(eclipse)
+  const town = useRef(onTown)
+  town.current = onTown
   const byId = useRef(new Map())
   const pick = useRef(onSelect)
   pick.current = onSelect
@@ -47,10 +78,26 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect }
       },
       paint: { 'text-color': '#14171f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4 },
     })
+    // The chosen hotel has its own dot and name, so a cluster can't swallow it
+    map.addSource('hotel-chosen', { type: 'geojson', data: EMPTY })
+    map.addLayer({ id: 'hotel-chosen', type: 'circle', source: 'hotel-chosen', paint: { 'circle-radius': 9, 'circle-color': '#f2a100', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } })
     map.addLayer({
-      id: 'hotel-chosen', type: 'circle', source: SRC, filter: ['==', ['get', 'id'], ''],
-      paint: { 'circle-radius': 13, 'circle-color': 'transparent', 'circle-stroke-color': '#f2a100', 'circle-stroke-width': 3 },
+      id: 'hotel-chosen-name', type: 'symbol', source: 'hotel-chosen',
+      layout: { 'text-field': ['get', 'n'], 'text-size': 14, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'], 'text-anchor': 'bottom', 'text-offset': [0, -1], 'text-max-width': 14, 'text-allow-overlap': true },
+      paint: { 'text-color': '#14171f', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
     })
+    map.addImage('stay-pill', pillImage(), { pixelRatio: 2, stretchX: [[56, 64]], stretchY: [[24, 28]], content: [50, 8, 72, 44] })
+    map.addSource('stays', { type: 'geojson', data: EMPTY })
+    map.addLayer({
+      id: 'stay-towns', type: 'symbol', source: 'stays', maxzoom: MIN_ZOOM,
+      layout: {
+        'icon-image': 'stay-pill', 'icon-text-fit': 'both', 'icon-allow-overlap': true, 'text-allow-overlap': true,
+        'text-field': ['format', ['get', 'name'], {}, '  ', {}, ['get', 'count'], { 'text-color': '#ffd98a' }],
+        'text-size': 13, 'text-anchor': 'bottom', 'text-offset': [0, -0.75], 'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'], 'text-max-width': 30, 'symbol-sort-key': ['-', 0, ['get', 'n']],
+      },
+      paint: { 'text-color': '#ffffff' },
+    })
+    map.on('click', 'stay-towns', e => { const p = e.features[0].properties, [lng, lat] = e.features[0].geometry.coordinates; town.current({ lat, lng, name: `${p.name}, ${p.country}`, zoom: 10 }) })
 
     const onDot = e => { const h = byId.current.get(e.features[0].properties.id); if (h) pick.current(h) }
     const onGroup = e => {
@@ -59,7 +106,7 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect }
     }
     for (const id of ['hotel-dots', 'hotel-names']) map.on('click', id, onDot)
     map.on('click', 'hotel-groups', onGroup)
-    for (const id of ['hotel-dots', 'hotel-groups', 'hotel-names']) {
+    for (const id of ['hotel-dots', 'hotel-groups', 'hotel-names', 'stay-towns']) {
       map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer' })
       map.on('mouseleave', id, () => { map.getCanvas().style.cursor = '' })
     }
@@ -88,9 +135,29 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect }
     return () => { on = false; map.off('moveend', load) }
   }, [map, eclipse?.cat, visible])
 
-  useEffect(() => { map?.getLayer('hotel-chosen') && map.setFilter('hotel-chosen', ['==', ['get', 'id'], selected?.id ?? '']) }, [map, selected?.id])
+  useEffect(() => {
+    if (!map) return
+    let last = null
+    const draw = () => {
+      const step = Math.round(map.getZoom() * 2) / 2
+      if (step === last) return
+      last = step
+      map.getSource('stays')?.setData(!visible || !stays ? EMPTY : {
+        type: 'FeatureCollection',
+        features: groupTowns(stays.towns, step).map(t => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { name: t.name, country: t.country, n: t.n, count: t.n.toLocaleString() } })),
+      })
+    }
+    draw()
+    map.on('zoom', draw)
+    return () => map.off('zoom', draw)
+  }, [map, stays, visible])
 
-  if (!visible || !eclipse || far) return null
+  useEffect(() => {
+    map?.getSource('hotel-chosen')?.setData(selected ? { type: 'Feature', geometry: { type: 'Point', coordinates: [selected.lng, selected.lat] }, properties: { n: selected.name } } : EMPTY)
+  }, [map, selected?.id])
+
+  if (!visible || !eclipse || (far && !stays)) return null
+  if (far) return <div className="hotel-key"><span><i className="dot dot-in" />{matchMedia('(max-width: 760px)').matches ? 'Places to stay. Tap one.' : 'Places to stay in the path. Click a town.'}</span></div>
   return (
     <div className="hotel-key">
       <span><i className="dot dot-in" />Hotel in the path</span>
