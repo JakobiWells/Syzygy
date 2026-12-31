@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSimTime } from './TimeContext'
 import { localCircumstances, getPath } from '../eclipse/localEclipse'
+import { daylight } from '../eclipse/skyFrame'
 import { clockTime, clockTimeSec, shortDate } from '../eclipse/placeData'
 
 const SPEEDS = [[1, 'Real time'], [60, '1 minute per second'], [300, '5 minutes per second'], [1200, '20 minutes per second'], [86400, '1 day per second']]
 const pad = n => String(n).padStart(2, '0')
 
-export default function TimeDock({ event, place, eclipse }) {
+export default function TimeDock({ event, place, eclipse, day }) {
   const { simTime, setSimTime, isPlaying, play, pause, speed, setSpeed, resetToNow } = useSimTime()
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   const now = +simTime
 
-  // The stretch of time worth scrubbing: the eclipse as seen from the chosen
-  // spot, or the shadow's whole trip across the Earth
+  // The stretch of time worth scrubbing: a whole day for the shade map, the
+  // eclipse as seen from the chosen spot, or the shadow's whole trip across Earth
+  const today = day ? Math.floor((now + day.lng * 240000) / 86400000) : null
   const span = useMemo(() => {
     if (!event) return null
+    if (day) {
+      const sun = daylight(now, day.lat, day.lng), start = today * 86400000 - day.lng * 240000
+      const r = eclipse && place && localCircumstances(eclipse, place.lat, place.lng)
+      const marks = [r?.second?.ms, r?.third?.ms].filter(ms => ms > start && ms < start + 86400000)
+      return sun ? { from: sun.rise - 600000, to: sun.set + 600000, marks, sun } : { from: start, to: start + 86399000, marks }
+    }
     if (eclipse && place) {
       const r = localCircumstances(eclipse, place.lat, place.lng)
       if (r.start) return { from: r.start.ms - 300000, to: r.end.ms + 300000, marks: [r.second?.ms, r.third?.ms].filter(Boolean) }
@@ -24,9 +32,9 @@ export default function TimeDock({ event, place, eclipse }) {
     if (p) return { from: p.startMs - 600000, to: p.endMs + 600000, marks: [] }
     const half = Math.max(3 * 3600000, (event.endMs - event.startMs) / 2)
     return { from: event.peakMs - half, to: event.peakMs + half, marks: [] }
-  }, [event?.id, eclipse?.cat, place?.lat, place?.lng])
+  }, [event?.id, eclipse?.cat, place?.lat, place?.lng, today, day?.lat.toFixed(1), day?.lng.toFixed(1)])
 
-  useEffect(() => { if (event) setSpeed(300) }, [event?.id])
+  useEffect(() => { if (event) setSpeed(day ? 1200 : 300) }, [event?.id, !day])
   useEffect(() => {          // stop at the end instead of running into next week
     if (isPlaying && span && speed > 1 && speed < 86400 && now >= span.to && now < span.to + speed * 1000) { pause(); setSimTime(new Date(span.to)) }
   }, [now])
@@ -38,7 +46,7 @@ export default function TimeDock({ event, place, eclipse }) {
   }, [open])
 
   if (!event || !span) return null
-  const tz = place?.tz ?? 'UTC'
+  const tz = place?.tz ?? day?.tz ?? 'UTC'
   const outside = now < span.from || now > span.to
   const frac = ms => `${Math.max(0, Math.min(1, (ms - span.from) / (span.to - span.from))) * 100}%`
   const toggle = () => {
@@ -62,10 +70,11 @@ export default function TimeDock({ event, place, eclipse }) {
           aria-label="Time" aria-valuetext={clockTimeSec(now, tz)} className={outside ? 'is-outside' : ''}
           onChange={e => { pause(); setSimTime(new Date(+e.target.value)) }}
         />
+        {span.sun && <div className="dock-ends" aria-hidden="true"><span><b>Sunrise </b>{clockTime(span.sun.rise, tz)}</span><span><b>Sunset </b>{clockTime(span.sun.set, tz)}</span></div>}
       </div>
       <button className="dock-time" onClick={() => setOpen(o => !o)} aria-expanded={open} title="Clock settings">
         <strong>{(speed <= 60 || !isPlaying ? clockTimeSec : clockTime)(now, tz)}</strong>
-        <span>{shortDate(now, tz)}{place ? '' : ', UTC'}</span>
+        <span>{shortDate(now, tz)}{tz === 'UTC' ? ', UTC' : ''}</span>
       </button>
       {open && (
         <div className="dock-menu">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as A from 'astronomy-engine'
 import Logo from '../components/Logo'
 import SearchBox from './SearchBox'
@@ -6,6 +6,7 @@ import EclipsePicker, { eventLabel } from './EclipsePicker'
 import PlaceView, { Fact } from './PlaceView'
 import SpotTable from './SpotTable'
 import { PopularStays } from './Hotels'
+import HotelView from './HotelView'
 import { loadCities, useStays, duration, useSavedSpots, clockTime, longDate } from './placeData'
 import { placeEcef, axes, altAz, bodyEcef, sub, compass } from './skyFrame'
 import { descriptionFor } from './LeftPanel'
@@ -35,7 +36,7 @@ export function More({ onExplore }) {
 }
 
 /** What to show before a spot is picked: where the good places are. */
-function StartView({ eclipse, saved, hotel, onHotel, onPlace, onExplore }) {
+function StartView({ eclipse, saved, filters, onFilters, onHotel, onPlace, onExplore }) {
   const stays = useStays(eclipse)
   const [cities, setCities] = useState([])
   const [sort, setSort] = useState('best')
@@ -69,7 +70,7 @@ function StartView({ eclipse, saved, hotel, onHotel, onPlace, onExplore }) {
       <p>Search for a place or tap the map. You'll get exact times, how long {what} lasts there, the odds of a clear sky{stays ? ', and every hotel nearby' : ''}.</p>
       {old && <p className="muted">Paths this far back are approximate. Nobody knows exactly how fast Earth was spinning then.</p>}
       {saved.spots.length > 0 && <SpotTable eclipse={eclipse} saved={saved} onPlace={onPlace} />}
-      {stays && <PopularStays eclipse={eclipse} stays={stays} selected={hotel} onSelect={onHotel} onPlace={onPlace} />}
+      {stays && <PopularStays eclipse={eclipse} stays={stays} filters={filters} onFilters={onFilters} onSelect={onHotel} onPlace={onPlace} />}
       {cities.length > 0 && (
         <section className="block">
           <h3>Cities in the path</h3>
@@ -156,10 +157,19 @@ function useSheet(ref, dep) {
   return [snap, setSnap, handlers]
 }
 
-export default function Panel({ event, eclipse, solar, place, nearest, catalog, lunarCatalog, hotel, onHotel, onPlace, onClear, onShade, onExplore }) {
+export default function Panel({ event, eclipse, solar, place, nearest, catalog, lunarCatalog, hotel, onHotel, filters, onFilters, onList, onPlace, onClear, onShade, onExplore, peek }) {
   const saved = useSavedSpots()
   const ref = useRef(null)
   const [snap, setSnap, handle] = useSheet(ref, `${event?.id}|${place?.lat}|${place?.lng}`)
+  useEffect(() => { if (peek) setSnap('peek') }, [peek])
+
+  // A hotel's page covers the list, and going back returns to the same spot in it
+  const kept = useRef(0), open = !!(hotel && solar)
+  useLayoutEffect(() => {
+    const box = ref.current.querySelector('.panel-scroll')
+    if (open) { box.scrollTo(0, 0); setSnap(s => (s === 'peek' ? 'half' : s)) } else box.scrollTo(0, kept.current)
+  }, [open, hotel?.id])
+  const pick = h => { if (!hotel) kept.current = ref.current.querySelector('.panel-scroll').scrollTop; onHotel(h) }
   return (
     <aside ref={ref} className={`panel panel-${snap}`} aria-label="Eclipse details">
       <button className="grip" {...handle} aria-label={snap === 'full' ? 'Shrink details' : 'Expand details'}><i /></button>
@@ -170,15 +180,18 @@ export default function Panel({ event, eclipse, solar, place, nearest, catalog, 
       </header>
       <div className="panel-scroll">
         {!event && <p className="muted pad">Loading eclipses</p>}
-        {solar && place && <PlaceView key={`${solar.cat}|${place.lat}|${place.lng}`} eclipse={solar} place={place} nearest={nearest} saved={saved} hotel={hotel} onHotel={onHotel} onPlace={onPlace} onClear={onClear} onShade={onShade} onExplore={onExplore} title={eventLabel(event)} />}
-        {solar && !place && <StartView eclipse={solar} saved={saved} hotel={hotel} onHotel={onHotel} onPlace={onPlace} onExplore={onExplore} />}
+        {open && <HotelView hotel={hotel} eclipse={solar} place={place} saved={saved} onBack={() => onHotel(null)} onShade={onShade} onExplore={onExplore} />}
+        <div hidden={open}>
+        {solar && place && <PlaceView key={`${solar.cat}|${place.lat}|${place.lng}`} eclipse={solar} place={place} nearest={nearest} saved={saved} filters={filters} onFilters={onFilters} onList={onList} onHotel={pick} onPlace={onPlace} onClear={onClear} onShade={onShade} onExplore={onExplore} title={eventLabel(event)} />}
+        {solar && !place && <StartView eclipse={solar} saved={saved} filters={filters} onFilters={onFilters} onHotel={pick} onPlace={onPlace} onExplore={onExplore} />}
         {eclipse?.kind === 'lunar' && <LunarView eclipse={eclipse} event={event} place={place} onClear={onClear} />}
         {event && !eclipse && <OtherEvent event={event} />}
         {event && (place || !solar) && <More onExplore={onExplore} />}
         <footer className="credits">
           {FEATURED.filter(f => f.cat === solar?.cat).map(f => <a key={f.cat} href={`/eclipse/${f.slug}`}>Every city in this path</a>)}
-          Hotels: Overture Maps. Cloud records: NASA POWER. Cities: GeoNames. Elevation: AWS Terrain Tiles. Stars: d3-celestial.
+          Hotels: Overture Maps, with details © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Cloud records: NASA POWER. Cities: GeoNames. Elevation: AWS Terrain Tiles. Stars: d3-celestial.
         </footer>
+        </div>
       </div>
     </aside>
   )

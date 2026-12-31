@@ -14,6 +14,12 @@ const SUN_KM = 695700, MOON_KM = 1737.4, EARTH_KM = 6378
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const DAY = 86400000
 
+const SIZE_KEY = 'syzygy-true-size'
+const savedSize = () => { try { return localStorage.getItem(SIZE_KEY) === '1' } catch { return false } }
+
+/** Smallest radius to draw the sun and moon at when they're enlarged, in pixels. */
+const drawnAt = h => clamp(h * 0.045, 9, 24)
+
 /** Air lifts everything a little, most of all near the horizon. */
 const lift = alt => (alt < -1.5 ? alt : alt + 1.02 / Math.tan((alt + 10.3 / (alt + 5.11)) * D2R) / 60)
 const seenFrom = (v, ax) => { const p = altAz(v, ax); return { ...p, alt: lift(p.alt) } }
@@ -50,6 +56,7 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
   const [size, setSize] = useState(null)
   const [view, setView] = useState({ on: 'wide' })            // wide, sun, moon, or free (dragged)
   const [failed, setFailed] = useState(false)
+  const [trueSize, setTrueSize] = useState(savedSize)
   const { lat, lng } = place
   const pano = usePanorama(mode === 'thumb' ? null : lat, lng)
   const full = mode === 'full'
@@ -112,7 +119,7 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
     // Zoomed out, the real discs would be specks, so draw them larger and move
     // the moon with them so the overlap stays right
     const swell = p => 1 / Math.max(0.2, Math.cos(Math.atan(Math.hypot(p.x - w / 2, p.y - h / 2) / scale / 2)) ** 2)
-    const floor = mode === 'thumb' ? 9 : clamp(h * 0.045, 9, 24)
+    const real = trueSize && mode !== 'thumb', floor = mode === 'thumb' ? 9 : real ? 0 : drawnAt(h)
     const k = Math.max(1, floor / (sun.r * scale * swell(s)))
     const rs = sun.r * scale * swell(s) * k, km = Math.max(1, floor / (moon.r * scale * swell(m))), rm = moon.r * scale * swell(m) * km
     let mp
@@ -190,7 +197,7 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
         if (p.alt < edge(p) || !c.front || c.x < -9 || c.y < -9 || c.x > w + 9 || c.y > h + 9) return
         if (Math.hypot(c.x - mp.x, c.y - mp.y) < mp.r + 1) return
         const show = clamp((limit - mag) / 1.2, 0, 1)
-        g.beginPath(); g.arc(c.x, c.y, clamp(2.5 - mag * 0.42, 0.55, 3.6), 0, 7)
+        g.beginPath(); g.arc(c.x, c.y, clamp(2.5 - mag * 0.42, 0.55, 3.6) * (real ? 0.6 : 1), 0, 7)       // never bigger than the sun
         g.fillStyle = `rgba(255,${planet ? 240 : 250},${planet ? 215 : 255},${0.25 + 0.75 * show})`; g.fill()
         if (!name || !(planet || (full && show > 0.5)) || (c.y < 52 && c.x < (full ? 200 : 125))) return      // the buttons are there
         const left = c.x < mp.x && Math.abs(c.y - mp.y) < mp.r + 6 && c.x + 60 > mp.x - mp.r
@@ -226,7 +233,7 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
       const turnBy = ((sun.az - cam.az + 540) % 360) - 180
       text(turnBy > 0 ? 'Sun ›' : '‹ Sun', turnBy > 0 ? w - 12 : 12, h / 2, 14, '#ffd678', turnBy > 0 ? 'right' : 'left')
     }
-  }, [size, cam, now, pano, mode, path])
+  }, [size, cam, now, pano, mode, path, trueSize])
 
   // ── Look around ──
 
@@ -263,6 +270,8 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
 
   // ── In words ──
 
+  // Close up, the sun and moon are already true to size, so there's nothing to switch
+  const canSwitch = size?.h > 0 && sun.r * size.h / 2 / (2 * Math.tan(cam.v * D2R / 4)) < drawnAt(size.h)
   const blocked = pano && sun.alt > -0.3 && skyline(pano, sun.az) > sun.alt
   const o = now.eclipse?.obscuration ?? 0
   const ring = now.eclipse && now.eclipse.sep < 1 - now.eclipse.moonR
@@ -288,6 +297,9 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
             {[['wide', 'Wide'], ['sun', 'Sun'], ...(full || eclipse?.kind === 'lunar' ? [['moon', 'Moon']] : [])].map(([key, label]) => (
               <button key={key} aria-pressed={view.on === key} onClick={() => setView({ on: key })}>{label}</button>
             ))}
+            {canSwitch && (
+              <button className="sky-size" aria-pressed={trueSize} onClick={() => { try { localStorage.setItem(SIZE_KEY, trueSize ? '0' : '1') } catch { /* private browsing */ } setTrueSize(!trueSize) }}>True size</button>
+            )}
           </div>
         )}
       </div>
@@ -295,7 +307,7 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
         <div className="viewer-say">
           <p>{say}</p>
           {bestHidden && <p className="warn">Hills hide the sun at the peak of the eclipse here.</p>}
-          {full && <p className="muted">{hours} {pano ? 'Hills are real; buildings and trees aren\'t shown.' : 'Loading the hills.'} {cam.v > 14 ? 'Sun and moon are drawn larger than life.' : ''}</p>}
+          {full && <p className="muted">{hours} {pano ? 'Hills are real. Trees and most buildings aren\'t shown, though a lone spike in a city is usually a tower.' : 'Loading the hills.'} {!canSwitch ? '' : trueSize ? 'The sun and moon are at true size, about half a degree wide.' : 'The sun and moon are drawn larger than life.'}</p>}
         </div>
       )}
     </div>

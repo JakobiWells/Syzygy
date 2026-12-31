@@ -94,3 +94,19 @@ export function altAz(v, ax) {
 
 export const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
 export const compass = az => COMPASS[Math.round((((az % 360) + 360) % 360) / 45) % 8]
+
+/** Height of the sun in degrees from a place, without the lift from air. */
+export const sunAltitude = (ms, lat, lng) => altAz(sub(bodyEcef.Sun(ms), placeEcef(lat, lng)), axes(lat, lng)).alt
+
+/** Sunrise and sunset on the local day around `ms`, or null when the sun stays up or down. */
+export function daylight(ms, lat, lng) {
+  const start = Math.floor((ms + lng * 240000) / 86400000) * 86400000 - lng * 240000
+  let rise = null, set = null, was = sunAltitude(start, lat, lng) > -0.83
+  for (let t = start + 240000; t <= start + 86400000; t += 240000) {
+    const up = sunAltitude(t, lat, lng) > -0.83
+    if (up && !was) rise ??= t
+    if (!up && was) set = t
+    was = up
+  }
+  return rise && set && set > rise ? { rise, set } : null
+}

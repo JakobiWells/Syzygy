@@ -22,7 +22,9 @@ import { useSimTime } from '../time/TimeContext'
 import { useOverlays, OVERLAY_DEFAULTS } from './OverlaysContext'
 import { getNightPolygon, getDayPolygon } from './daynight'
 import { sanitizePolygon, sanitizeLine } from './polarGeometry'
-import { ShadeLayer, SHADE_ZOOM } from './shadeLayer'
+import { ShadeLayer } from './shadeLayer'
+import { NO_FILTERS } from './hotelFilters'
+import { sunAltitude } from './skyFrame'
 import SunIndicator from './SunIndicator'
 import MoonIndicator from './MoonIndicator'
 import IssIndicator from './IssIndicator'
@@ -191,6 +193,8 @@ function Planner() {
   const [transitPaths, setTransitPaths] = useState(null)
   const [hotel, setHotel] = useState(null)
   const [weatherStatus, setWeatherStatus] = useState(null)
+  const [filters, setFilters] = useState(NO_FILTERS)      // shared by the hotel list and the map
+  const [sunny, setSunny] = useState(null)                // which hotels the hills don't block, once asked
   const [viewer, setViewer] = useState(() => (isPhone() ? 'closed' : 'card'))
   const [viewerTab, setViewerTab] = useState('sky')
   const [exploring, setExploring] = useState(null)      // which Explore tab is open
@@ -242,6 +246,7 @@ function Planner() {
   const focusedRef = useRef(null)
   focusedRef.current = focused
 
+  const loaded = useRef(false)            // m.loaded() goes false whenever tiles are on the way, so keep our own
   const goTo = useCallback((p, evt = focusedRef.current, { fly = true } = {}) => {
     const lng = ((p.lng + 540) % 360 + 360) % 360 - 180
     const spot = { lat: p.lat, lng, name: p.name ?? null, tz: tzAt(p.lat, lng) }
@@ -255,7 +260,7 @@ function Planner() {
     if (fly) {
       const m = mapRef.current
       const move = () => m?.flyTo({ center: [lng, spot.lat], zoom: Math.max(p.zoom ?? 9, m.getZoom() > 11 ? 0 : m.getZoom()), duration: 1400 })
-      if (m?.loaded()) move(); else m?.once('load', move)
+      if (loaded.current) move(); else m?.once('load', move)
     }
   }, [])
   const goToRef = useRef(goTo)
@@ -288,7 +293,7 @@ function Planner() {
     m.addControl(new mapboxgl.ScaleControl({ unit: navigator.language === 'en-US' ? 'imperial' : 'metric' }), 'bottom-left')
     m.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left')
     m.on('error', e => console.warn('[map]', e.error?.message))
-    m.on('load', () => { initLayers(m); setReady(true) })
+    m.on('load', () => { loaded.current = true; initLayers(m); setReady(true) })
     m.on('click', e => {
       const hotelLayers = ['hotel-dots', 'hotel-groups', 'hotel-names', 'stay-towns'].filter(id => m.getLayer(id))
       if (hotelLayers.length && m.queryRenderedFeatures(e.point, { layers: hotelLayers }).length) return   // HotelLayer handles it
@@ -407,25 +412,40 @@ function Planner() {
     try { map.getSource('night-source')?.setData(getNightPolygon(simTime)) } catch { /* skip this frame */ }
   }, [map, simTime])
 
-  const [shade, setShade] = useState(null)        // { far, buildings } while the shade map is on
+  const [shade, setShade] = useState(null)        // what the shade map reports while it's on
+  const shadeOn = !!overlays.terrainShadow
+  const [mid, setMid] = useState(null)            // map center, for the shade map's day when no place is picked
+  const here = useMemo(() => (hotel && solar ? { ...hotel, tz: tzAt(hotel.lat, hotel.lng) } : place), [hotel?.id, solar?.cat, place])
+  const spot = here ?? (mid && { ...mid, tz: tzAt(mid.lat, mid.lng) })
   useEffect(() => {
-    if (!map || !overlays.terrainShadow) return
+    if (!map || !shadeOn) return
     const layer = terrain.current = new ShadeLayer()
-    layer.onStatus = st => setShade({ far: false, ...st })
+    layer.onStatus = setShade
     layer.setDate(simTime)
     map.addLayer(layer, map.getStyle().layers.find(l => l.type === 'symbol')?.id)
-    const move = () => { layer.refresh(); if (map.getZoom() < SHADE_ZOOM) setShade({ far: true }) }
-    const settle = () => layer.settle()
-    move()
-    map.on('moveend', move); map.on('idle', settle)
-    return () => { map.off('moveend', move); map.off('idle', settle); terrain.current = null; setShade(null); if (map.getLayer('shade')) map.removeLayer('shade') }
-  }, [map, overlays.terrainShadow])
-  useEffect(() => { terrain.current?.setDate(simTime) }, [simTime, overlays.terrainShadow])
+    const move = () => layer.moving(), settle = () => layer.settled()
+    const stop = () => { layer.stopped(); const c = map.getCenter(); setMid({ lat: c.lat, lng: c.lng }) }
+    stop()
+    map.on('move', move); map.on('moveend', stop); map.on('idle', settle)
+    return () => { map.off('move', move); map.off('moveend', stop); map.off('idle', settle); terrain.current = null; setShade(null); if (map.getLayer('shade')) map.removeLayer('shade') }
+  }, [map, shadeOn])
+  useEffect(() => { terrain.current?.setDate(simTime) }, [simTime, shadeOn])
+  useEffect(() => { terrain.current?.setSpot(here ? [here.lng, here.lat] : null) }, [here?.lat, here?.lng, shadeOn])
+  const sunAlt = useMemo(() => (shadeOn && spot ? sunAltitude(+simTime, spot.lat, spot.lng) : 0), [shadeOn, Math.floor(+simTime / 20000), spot?.lat, spot?.lng])
 
-  // Turning shade on only makes sense up close, so go there
-  const toggleShade = (on = !overlays.terrainShadow, at = place) => {
+  // Shade only makes sense up close and in daylight, so go there
+  const [peek, setPeek] = useState(0)
+  const toggleShade = async (on = !shadeOn) => {
     setOverlaysBulk({ terrainShadow: on })
-    if (on && at && mapRef.current?.getZoom() < 12) fly([at.lng, at.lat], 13)
+    if (!on) return
+    let at = here
+    if (!at && mapRef.current.getZoom() < 10) {
+      const best = (await loadStays(solar))?.towns.find(t => t.name)
+      if (best) { at = { lat: best.lat, lng: best.lng, name: `${best.name}, ${best.country}` }; goTo({ ...at, zoom: 12.5 }) }
+      else if (solar?.greatest) { at = { lat: solar.greatest[1], lng: solar.greatest[0] }; goTo({ ...at, zoom: 12.5 }) }
+    } else if (at && mapRef.current.getZoom() < (hotel ? 15 : 12)) fly([at.lng, at.lat], hotel ? 15.3 : 13)
+    if (at && solar && sunAltitude(+simTime, at.lat, at.lng) < 1) { pause(); setSimTime(new Date(localCircumstances(solar, at.lat, at.lng).max.ms)) }
+    if (isPhone()) setTimeout(() => setPeek(n => n + 1), 60)       // make room for the map and time bar
   }
 
   const activeSats = SATELLITES.filter(s => overlays[s.overlayKey])
@@ -511,31 +531,32 @@ function Planner() {
           {overlays.lightPollution && <BortleLegend />}
           <WeatherLegend overlays={overlays} weatherStatus={weatherStatus} />
         </div>
-        <HotelLayer map={map} eclipse={solar} visible={overlays.hotels && !exploring} selected={hotel} onSelect={setHotel} onTown={p => goTo(p)} />
-        <TimeDock event={focused} place={place} eclipse={solar} />
+        <HotelLayer map={map} eclipse={solar} visible={overlays.hotels && !exploring} selected={hotel} onSelect={setHotel} onTown={p => goTo(p)} filters={filters} onFilters={setFilters} near={place} sunny={sunny} />
+        <TimeDock event={focused} place={here} eclipse={solar} day={shadeOn ? spot : null} />
         <div className="map-actions">
           <button className="map-btn" aria-pressed={!!overlays.terrainShadow} onClick={() => toggleShade()}>
             <svg viewBox="0 0 20 20" className="icon" aria-hidden="true"><path d="M2 16 8 6l3.500 5.500L13.500 9 18 16zM15 5.500h.01" /><circle cx="15" cy="4.500" r="1.800" /></svg>Shade map
           </button>
           <ExploreButton open={!!exploring} onClick={() => setExploring(t => (t ? null : 'satellites'))} />
         </div>
-        {shade && <ShadeKey {...shade} time={simTime} place={place} onZoom={() => toggleShade(true)} onClose={() => toggleShade(false)} />}
+        {shade && <ShadeKey {...shade} sunAlt={sunAlt} time={simTime} name={(hotel ? hotel.name : here?.name?.split(',')[0]) ?? 'This spot'} tz={spot?.tz ?? 'UTC'} onZoom={zoom => (here ? fly([here.lng, here.lat], zoom) : mapRef.current?.easeTo({ zoom }))} onClose={() => toggleShade(false)} />}
         <Explore
           tab={exploring} onTab={setExploring}
           place={place} catalog={catalog} lunarCatalog={lunarCatalog}
           onTransitPaths={setTransitPaths} onFly={fly}
           onPlace={p => goTo(p)}
         />
-        <Viewer place={place ?? (hotel && solar ? { ...hotel, tz: tzAt(hotel.lat, hotel.lng) } : null)} eclipse={eclipse} state={viewer} onState={setViewer} tab={viewerTab} onTab={setViewerTab} dock={<TimeDock event={focused} place={place} eclipse={solar} />} />
+        <Viewer place={here} eclipse={eclipse} state={viewer} onState={setViewer} tab={viewerTab} onTab={setViewerTab} dock={<TimeDock event={focused} place={here} eclipse={solar} />} />
         {mapError && <div className="map-error" role="alert">{mapError}</div>}
       </main>
       <Panel
-        event={focused} eclipse={eclipse} solar={solar} place={place} nearest={nearest}
+        event={focused} eclipse={eclipse} solar={solar} place={place} nearest={nearest} peek={peek}
         catalog={catalog} lunarCatalog={lunarCatalog}
+        filters={filters} onFilters={setFilters} onList={setSunny}
         hotel={hotel} onHotel={h => {
           setHotel(h)
           if (h && !place && solar) { pause(); setSimTime(new Date(localCircumstances(solar, h.lat, h.lng).max.ms)) }
-          if (h) fly([h.lng, h.lat], Math.max(13, mapRef.current?.getZoom() ?? 13))
+          if (h) fly([h.lng, h.lat], Math.max(14, mapRef.current?.getZoom() ?? 14))
         }}
         onPlace={(p, opts) => goTo(p, undefined, opts)}
         onShade={ms => { pause(); setSimTime(new Date(ms)); toggleShade(true) }}

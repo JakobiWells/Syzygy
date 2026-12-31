@@ -191,7 +191,7 @@ function Actions({ r, eclipse, place, saved, title }) {
 
 // ── The view ────────────────────────────────────────────────────────────────
 
-export default function PlaceView({ eclipse, place, nearest, saved, hotel, onHotel, onPlace, onClear, onShade, onExplore, title }) {
+export default function PlaceView({ eclipse, place, nearest, saved, filters, onFilters, onList, onHotel, onPlace, onClear, onShade, onExplore, title }) {
   const r = useMemo(() => localCircumstances(eclipse, place.lat, place.lng), [eclipse.cat, place.lat, place.lng])
   const odds = useSkyOdds(eclipse, place)
   const [more, setMore] = useState(false)      // the live widgets only run while open
@@ -248,7 +248,7 @@ export default function PlaceView({ eclipse, place, nearest, saved, hotel, onHot
       </dl>
 
       <BetterSpots eclipse={eclipse} place={place} r={r} odds={odds} onPlace={onPlace} />
-      <Hotels eclipse={eclipse} place={place} peakMs={r.max.ms} selected={hotel} onSelect={onHotel} />
+      <Hotels eclipse={eclipse} place={place} peakMs={r.max.ms} filters={filters} onFilters={onFilters} onList={onList} onSelect={onHotel} />
       {saved.spots.length > 0 && <SpotTable eclipse={eclipse} saved={saved} current={place} onPlace={onPlace} />}
 
       <details className="block more" onToggle={e => setMore(e.currentTarget.open)}>

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { distanceKm } from './localEclipse'
 import { hotelsInBounds, duration, useStays } from './placeData'
+import { matches, countIn, activeCount, NO_FILTERS } from './hotelFilters'
 
 const SRC = 'hotels'
 const MIN_ZOOM = 8          // single hotels from here in, towns with counts before that
 const EMPTY = { type: 'FeatureCollection', features: [] }
 
 /** Towns far enough apart to label at this zoom. Each counts hotels in the smaller towns around it, but not ones a flight away. */
-function groupTowns(towns, zoom) {
+function groupTowns(towns, zoom, all) {
   const px = 512 * 2 ** zoom / 360, out = []
   for (const t of towns) {                       // best bases first
     const y = Math.log(Math.tan(Math.PI / 4 + t.lat * Math.PI / 360)) * 180 / Math.PI
@@ -15,7 +16,7 @@ function groupTowns(towns, zoom) {
     if (near) { if (distanceKm([near.lng, near.lat], [t.lng, t.lat]) < 300) near.n += t.n }
     else if (t.name) out.push({ ...t, y })
   }
-  return zoom < 4 ? out.filter(g => g.n >= 15) : out
+  return zoom < 4 && !all ? out.filter(g => g.n >= 15) : out
 }
 
 /** A stretchable pill with a bed on it, drawn once so no image file is needed. */
@@ -34,7 +35,7 @@ function pillImage() {
  * Places to stay. Zoomed out, the towns with the most hotels in the path; up
  * close, every hotel: filled dots see totality, hollow ones are outside the path.
  */
-export default function HotelLayer({ map, eclipse, visible, selected, onSelect, onTown }) {
+export default function HotelLayer({ map, eclipse, visible, selected, onSelect, onTown, filters, onFilters, near, sunny }) {
   const stays = useStays(eclipse)
   const town = useRef(onTown)
   town.current = onTown
@@ -42,6 +43,7 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect, 
   const pick = useRef(onSelect)
   pick.current = onSelect
   const [far, setFar] = useState(true)
+  const [list, setList] = useState([])           // everything in view, before filters
 
   useEffect(() => {
     if (!map || map.getSource(SRC)) return
@@ -119,16 +121,12 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect, 
       const mine = ++run
       const zoomedOut = map.getZoom() < MIN_ZOOM
       setFar(zoomedOut)
-      if (!visible || !eclipse) { map.getSource(SRC)?.setData(EMPTY); return }
+      if (!visible || !eclipse) { setList([]); return }
       if (zoomedOut) return
       const b = map.getBounds()
       const list = await hotelsInBounds(eclipse, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])
       if (!on || mine !== run) return
-      byId.current = new Map(list.map(h => [h.id, h]))
-      map.getSource(SRC)?.setData({
-        type: 'FeatureCollection',
-        features: list.map(h => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [h.lng, h.lat] }, properties: { id: h.id, n: h.name, s: h.edge ? 0 : h.seconds, l: h.edge ? 'On the edge of the path' : h.seconds ? duration(h.seconds) : 'Outside the path' } })),
-      })
+      setList(list)
     }
     load()
     map.on('moveend', load)
@@ -137,31 +135,45 @@ export default function HotelLayer({ map, eclipse, visible, selected, onSelect, 
 
   useEffect(() => {
     if (!map) return
+    const shown = (activeCount(filters) ? list.filter(h => matches({ ...h, km: near ? distanceKm([near.lng, near.lat], [h.lng, h.lat]) : null }, filters, sunny)) : list)
+    byId.current = new Map(shown.map(h => [h.id, h]))
+    map.getSource(SRC)?.setData({
+      type: 'FeatureCollection',
+      features: shown.map(h => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [h.lng, h.lat] }, properties: { id: h.id, n: h.name, s: h.edge ? 0 : h.seconds, l: h.edge ? 'On the edge of the path' : h.seconds ? duration(h.seconds) : 'Outside the path' } })),
+    })
+  }, [map, list, filters, sunny, near?.lat, near?.lng])
+
+  useEffect(() => {
+    if (!map) return
     let last = null
+    const towns = stays?.towns.map(t => ({ ...t, n: countIn(t, filters) })).filter(t => t.n)
     const draw = () => {
       const step = Math.round(map.getZoom() * 2) / 2
       if (step === last) return
       last = step
       map.getSource('stays')?.setData(!visible || !stays ? EMPTY : {
         type: 'FeatureCollection',
-        features: groupTowns(stays.towns, step).map(t => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { name: t.name, country: t.country, n: t.n, count: t.n.toLocaleString() } })),
+        features: groupTowns(towns, step, activeCount(filters) > 0).map(t => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { name: t.name, country: t.country, n: t.n, count: t.n.toLocaleString() } })),
       })
     }
     draw()
     map.on('zoom', draw)
     return () => map.off('zoom', draw)
-  }, [map, stays, visible])
+  }, [map, stays, visible, filters])
 
   useEffect(() => {
     map?.getSource('hotel-chosen')?.setData(selected ? { type: 'Feature', geometry: { type: 'Point', coordinates: [selected.lng, selected.lat] }, properties: { n: selected.name } } : EMPTY)
+    if (map?.getLayer('hotel-names')) map.setFilter('hotel-names', ['all', ['!', ['has', 'point_count']], ['!=', ['get', 'id'], selected?.id ?? '']])
   }, [map, selected?.id])
 
   if (!visible || !eclipse || (far && !stays)) return null
-  if (far) return <div className="hotel-key"><span><i className="dot dot-in" />{matchMedia('(max-width: 760px)').matches ? 'Places to stay. Tap one.' : 'Places to stay in the path. Click a town.'}</span></div>
+  const on = activeCount(filters)
   return (
     <div className="hotel-key">
-      <span><i className="dot dot-in" />Hotel in the path</span>
-      <span><i className="dot dot-out" />Outside it</span>
+      {far
+        ? <span><i className="dot dot-in" />{matchMedia('(max-width: 760px)').matches ? 'Places to stay. Tap one.' : 'Places to stay in the path. Click a town.'}</span>
+        : <><span><i className="dot dot-in" />Hotel in the path</span>{!on && <span><i className="dot dot-out" />Outside it</span>}</>}
+      {on > 0 && <button className="link" onClick={() => onFilters(NO_FILTERS)}>Clear {on === 1 ? '1 filter' : `${on} filters`}</button>}
     </div>
   )
 }

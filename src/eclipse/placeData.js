@@ -145,8 +145,8 @@ async function hotelCell(entry, cell) {
   const index = await getJson('/hotels/index.json')
   if (!index?.includes(cell)) { rated.set(key, []); return [] }
   const rows = (await getJson(`/hotels/${cell}.json`)) ?? []
-  const list = rows.map(([name, lng, lat, type, web, phone], i) => ({
-    id: `${cell}.${i}`, name, lng, lat, type, web, phone, ...centralView(entry, lat, lng),
+  const list = rows.map(([name, lng, lat, type, web, phone, stars = 0, flags = 0], i) => ({
+    id: `${cell}.${i}`, name, lng, lat, type, web, phone, stars, flags, ...centralView(entry, lat, lng),
   }))
   rated.set(key, list)
   return list
@@ -170,8 +170,8 @@ export function loadStays(entry) {
   if (!stays.has(entry.cat)) {
     stays.set(entry.cat, getJson(`/hotels/stays-${entry.cat}.json`).then(d => d && {
       total: d.total,
-      towns: d.towns.map(([name, country, lng, lat, n]) => ({ name, country, lng, lat, n })),
-      popular: d.popular.map(([id, name, lng, lat, type, web, phone, where]) => ({ id, name, lng, lat, type, web, phone, where, ...centralView(entry, lat, lng) })),
+      towns: d.towns.map(([name, country, lng, lat, n, seconds, , facets]) => ({ name, country, lng, lat, n, seconds, facets })),
+      popular: d.popular.map(([id, name, lng, lat, type, web, phone, where, stars, flags]) => ({ id, name, lng, lat, type, web, phone, where, stars, flags, ...centralView(entry, lat, lng) })),
     }))
   }
   return stays.get(entry.cat)
@@ -181,6 +181,12 @@ export function useStays(entry) {
   const [state, setState] = useState(null)
   useEffect(() => { let on = true; setState(null); loadStays(entry).then(v => on && setState(v)); return () => { on = false } }, [entry?.cat])
   return state
+}
+
+/** Address, rooms, check-in times and the like for one hotel. Only its own page needs these. */
+export async function hotelDetails(id) {
+  const [cell, i] = id.split('.')
+  return (await getJson(`/hotels/more/${cell}.json`))?.[i] ?? {}
 }
 
 /** All hotels in a map view. */

@@ -113,7 +113,6 @@
 .tag { grid-column: 2; grid-row: 1 / 3; padding: 3px 9px; border-radius: 6px; font-size: 14px; border: 1px solid #c4c9d4; color: var(--ink-2); white-space: nowrap; }
 .tag-in { background: var(--dusk); border-color: var(--dusk); color: #fff; font-weight: 650; font-variant-numeric: tabular-nums; }
 .hotels .is-open, .transits .is-open { background: var(--wash); border-radius: 10px; }
-.hotel-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 8px 12px; }
 
 .compare { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 6px; }
 .compare th, .compare td { text-align: left; padding: 8px 6px 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
@@ -149,6 +148,9 @@
 .dock input[type='range'] { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; background: none; position: relative; cursor: pointer; }
 .dock input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--sun); border: 3px solid #fff; box-shadow: 0 0 0 1px #14171f66; }
 .dock input[type='range']::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: var(--sun); border: 3px solid #fff; box-shadow: 0 0 0 1px #14171f66; }
+.dock-ends { position: absolute; left: 0; right: 0; bottom: -4px; display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+.dock-ends b { font-weight: 450; }
+.dock:has(.dock-ends) { padding-bottom: 12px; }
 .dock .is-outside { opacity: 0.35; }
 .dock-time { min-width: 116px; padding: 3px 8px; border-radius: 8px; text-align: right; line-height: 1.2; }
 .dock-time:hover { background: var(--wash); }
@@ -210,7 +212,9 @@
 .viewer-full .sky-canvas { flex: 1; height: auto; min-height: 0; }
 .sky-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sky-off { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; padding: 20px; text-align: center; }
-.sky-tools { position: absolute; left: 8px; top: 8px; display: flex; gap: 4px; }
+.sky-tools { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; gap: 4px; pointer-events: none; }
+.sky-tools button { pointer-events: auto; }
+.sky-tools .sky-size { margin-left: auto; }
 .sky-tools button { min-height: 34px; padding: 0 12px; border-radius: 8px; background: #0e143899; color: #fff; font-size: 14px; font-weight: 550; }
 .sky-tools button:hover { background: #0e1438cc; }
 .sky-tools button[aria-pressed='true'] { background: #fff; color: var(--ink); }
@@ -231,7 +235,6 @@
 .more-list button:hover { background: var(--wash); }
 .more-list .icon { width: 40px; height: 40px; padding: 9px; border-radius: 10px; background: #fdf0d2; flex: none; }
 .more-list span span { display: block; font-size: 14px; color: var(--ink-2); }
-.stays-more { margin: -4px 8px 12px; font-size: 15px; }
 
 /* Older widgets, placed in the new layout */
 .legends .bortle-legend, .legends .weather-legend, .legends > div { position: static; }
@@ -256,7 +259,48 @@
   .viewer-card .sky-canvas { height: 180px; }
   .explore-btn span span { display: none; }
 }
+@media (min-width: 761px) and (max-width: 1000px) {
+  .map-actions { flex-direction: column-reverse; align-items: flex-end; }
+  .hotel-key, .shade-key { right: 172px; }
+  .map .mapboxgl-ctrl-top-right { top: 122px; }
+}
 @media (min-width: 761px) and (max-height: 700px) { .viewer-card .sky-canvas { height: 150px; } }
+
+/* Hotel filters */
+.filters { scroll-margin-top: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chips-row { margin: 8px 0 4px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 13px; border: 1px solid #c4c9d4; border-radius: 19px; background: #fff; font-size: 14.5px; font-weight: 550; white-space: nowrap; }
+.chip:hover:not(:disabled) { border-color: var(--ink); }
+.chip span { font-weight: 450; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chip:disabled { color: #9aa0ae; border-color: var(--line); }
+.chip:disabled span { color: inherit; }
+.chip[aria-pressed='true'] { background: var(--dusk); border-color: var(--dusk); color: #fff; }
+.chip[aria-pressed='true'] span { color: #fff; }
+.chip .icon { width: 18px; height: 18px; }
+.chip-clear { border-color: transparent; text-decoration: underline; padding: 0 6px; background: none; }
+.filter-box { margin: 8px 0 12px; padding: 4px 16px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.filter-box fieldset { border: 0; padding: 0; margin: 14px 0 0; }
+.filter-box legend { font-weight: 600; font-size: 15px; padding: 0; margin-bottom: 7px; }
+.filter-box .btn-wide { margin-top: 18px; }
+.block h4 { font-size: 15px; margin: 14px 0 0; }
+
+/* One hotel */
+.hotel { padding: 6px 20px 24px; }
+.hotel h1 { font-size: 26px; line-height: 1.15; margin: 14px 0 4px; overflow-wrap: anywhere; }
+.hotel h3 { margin: 22px 0 0; }
+.hotel .facts { padding: 0; margin: 4px 0 0; }
+.hotel .actions { margin: 16px 0; padding: 0; }
+.back { display: flex; align-items: center; gap: 6px; min-height: 44px; margin-left: -4px; font-weight: 600; }
+.back:hover { text-decoration: underline; }
+.hotel-pic { margin: 4px -20px 0; position: relative; background: var(--wash); aspect-ratio: 420 / 230; }
+.hotel-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hotel-pic figcaption { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: #fffffff0; font-size: 12.5px; }
+.hotel-kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.stars { color: #b97700; letter-spacing: 1px; }
+.offers { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 8px; }
+.offers li { padding: 5px 11px; border-radius: 8px; background: #fdf0d2; font-size: 14.5px; }
+.hotel-note { font-size: 14px; margin-top: 16px; }
 
 /* Phone: map on top, details in a sheet */
 @media (max-width: 760px) {
@@ -274,6 +318,7 @@
   .hero { min-height: 190px; }
   .dock { bottom: 30px; right: 12px; }
   .dock-time { min-width: 100px; }
+  .dock-ends b { display: none; }
   .map .mapboxgl-ctrl-group { display: none; }
   .map .mapboxgl-ctrl-bottom-left { bottom: 18dvh; }
   .map .mapboxgl-ctrl-scale { display: none; }
@@ -285,7 +330,8 @@
   .viewer-open { bottom: calc(18dvh + 10px); padding: 0; display: block; width: 92px; height: 92px; overflow: hidden; border: 2px solid #fff; }
   .viewer-open .sky-canvas { height: 88px; cursor: pointer; pointer-events: none; }
   .viewer-open > span { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; color: #fff; font-size: 13.5px; text-shadow: 0 1px 4px #0b102ccc; }
-  .app:has(.panel-peek) .viewer-open, .app:has(.panel-peek) .shade-key { bottom: 100px; }
+  .app:has(.panel-peek) .viewer-open { bottom: 104px; }
+  .app:has(.panel-peek) .shade-key { bottom: 104px; }
   .app:has(.panel-peek) .map .mapboxgl-ctrl-bottom-left { bottom: 18px; }
   .viewer-full { position: fixed; inset: 0; border: 0; border-radius: 0; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }
   .app:has(.viewer-full) .map-overlays { z-index: 9; }

@@ -138,6 +138,30 @@ async function build(lat, lng) {
   return { ridge, data, top, ground }
 }
 
+/**
+ * Can each of these spots see past the hills toward its sun? `list` holds
+ * { id, lat, lng, alt, az }; fills `out` with id -> true or false.
+ */
+export async function sunClears(list, out) {
+  const z = 11, n = 256 * 2 ** z
+  const height = async (mx, my) => {
+    const x = mx * n, y = my * n, t = await elevationTile(z, Math.floor(x / 256), Math.floor(y / 256))
+    return t ? Math.max(0, t[(Math.floor(y) & 255) * 256 + (Math.floor(x) & 255)]) : 0
+  }
+  await Promise.all(list.map(async s => {
+    if (out.has(s.id)) return
+    const rise = Math.tan(s.alt * D2R), per = 1 / (2 * Math.PI * EARTH_M * Math.cos(s.lat * D2R))
+    const mx = mercX(s.lng), my = mercY(s.lat), sin = Math.sin(s.az * D2R), cos = Math.cos(s.az * D2R)
+    const eye = await height(mx, my) + 5
+    let clear = s.alt > 0
+    // Nothing nearby is more than about 4 km higher, so stop once the line of sight is
+    for (let d = 90; clear && d < 60000 && d * rise < 4000; d += Math.max(60, d * 0.03)) {
+      if (await height(mx + sin * d * per, my - cos * d * per) - d * d / (2 * EARTH_M) * BEND > eye + d * rise) clear = false
+    }
+    out.set(s.id, clear)
+  }))
+}
+
 const panoramas = new Map()
 export function loadPanorama(lat, lng) {
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`
