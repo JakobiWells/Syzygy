@@ -218,6 +218,13 @@ export default function SkyViewer({ place, eclipse, mode = 'card' }) {
       }
     }
 
+    // At true size they can be a speck, so name them
+    if (real) {
+      const tag = (t, c, r, p) => { if (r < 5 && c.front !== false && p.alt > edge(p) && c.x > 40 && c.x < w && c.y > 0 && c.y < h) text(t, c.x - r - 7, c.y + 4, 13, '#ffd678', 'right') }
+      if (total || light < 0.06) tag('Sun', s, rs, sun)
+      if (!now.eclipse) tag('Moon', { ...mp, front: m.front }, mp.r, moon)
+    }
+
     // Compass points along the ground
     if (cam.v > 9) {
       POINTS.forEach((t, i) => {

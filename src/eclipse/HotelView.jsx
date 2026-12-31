@@ -57,7 +57,7 @@ export default function HotelView({ hotel: h, eclipse, place, saved, onBack, onS
       <button className="back" onClick={onBack}><svg viewBox="0 0 20 20" className="icon" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>All places to stay</button>
       {more && <Picture key={h.id} hotel={h} file={d.m} />}
       <h1>{h.name}</h1>
-      <p className="hotel-kind">{h.stars > 0 && <span className="stars" role="img" aria-label={`${h.stars} stars`}>{'★'.repeat(h.stars)}</span>}{h.type}{km > 0.1 && place?.name ? `, ${dist(km)} from ${place.name.split(',')[0]}` : ''}</p>
+      <p className="hotel-kind">{h.stars > 0 && <span className="stars" role="img" aria-label={`${h.stars} star`}>{'★'.repeat(h.stars)}</span>}{h.type}{km > 0.1 && place?.name ? `, ${dist(km)} from ${place.name.split(',')[0]}` : ''}</p>
       {d.a && <p className="muted">{d.a}</p>}
       {d.d && <p>{d.d}</p>}
 

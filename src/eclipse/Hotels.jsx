@@ -17,7 +17,7 @@ export const SeenTag = ({ seconds, edge, ring }) => (edge
 
 /** One line in a list of hotels. Tapping it opens the hotel's page. */
 function Row({ hotel: h, note, ring, onSelect }) {
-  const extras = [h.stars ? `${h.stars} stars` : h.type, h.flags & 2 ? 'pool' : '', h.flags & 64 ? 'near a beach' : ''].filter(Boolean).join(', ')
+  const extras = [h.stars ? `${h.stars} star ${h.type === 'B&B' ? h.type : h.type.toLowerCase()}` : h.type, h.flags & 2 ? 'pool' : '', h.flags & 64 ? 'near a beach' : ''].filter(Boolean).join(', ')
   return (
     <li>
       <button onClick={() => onSelect(h)}>
